@@ -1,6 +1,6 @@
 package com.nexuspay.sourcepsp.nexus;
 
-import com.nexuspay.contracts.NexusMessage;
+import com.nexuspay.sourcepsp.iso20022.NexusMessage;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -1,4 +1,4 @@
-package com.nexuspay.contracts;
+package com.nexuspay.sourcepsp.iso20022;
 
 import java.util.Optional;
 
