@@ -1,0 +1,36 @@
+spring:
+  profiles:
+    default: local
+  application:
+    name: source-psp
+  # Production profile reads these connection values from environment variables.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/source_psp}
+    username: ${DB_USERNAME:nexuspay}
+    password: ${DB_PASSWORD:nexuspay}
+  flyway:
+    locations: classpath:db/migration
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  # PORT is set by platforms such as Cloud Run; 8081 otherwise.
+  port: ${PORT:8081}
+  # Behind a cloud load balancer: trust X-Forwarded-* for scheme, host and client IP.
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness for the platform's probes.
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
