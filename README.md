@@ -127,6 +127,38 @@ The PSP-to-IPS format is chosen by the IPSO; in this PoC the Source IPS accepts 
 4. **No response:** after the SLA, `pacs.028`. A High-Priority payment that runs out of time is cancelled by Nexus (`camt.056` to the Destination IPS) and comes back as `RJCT`.
 5. **Return:** process an incoming return (`pacs.008` in this release).
 
+### 6.1 Sender screens (`ui/`)
+
+The screens follow the user journey in the NexusPay overview (section 5, screens 01–09). There is no NexusPay app, so they belong to the Source PSP's own app. A [clickable preview](https://claude.ai/artifact/1VmizjhMyS3zTvL9Z3QErq) runs them on simulated data.
+
+| Route | Spec screen | What the Sender sees and does | Service call |
+|---|---|---|---|
+| `/send/country` | 01 Choose the country | Destinations reachable through NexusPay, with currency and whether payments arrive in seconds | `GET /api/countries` |
+| `/send/amount` | 02 Enter an amount | **Either** the amount to send (EUR) **or** the exact amount to arrive (destination currency); the destination's limit | none |
+| `/send/quote` | 03 See fees and rate | What they send, fees deducted (own fee and the recipient's bank fee), exchange rate, rate after fees, **exactly what arrives**, and how long the rate is held (600 s, with a countdown and refresh). Expandable: every FXP's offer with its spread; the PSP picked the tightest spread (highest rate) | `POST /api/quotes` |
+| `/send/recipient` | 04 Choose an address type | Mobile number, NRIC/FIN, company number (UEN), account with BIC, IBAN where accepted, built from the destination's address types | `GET /api/countries/{c}/address-types` |
+| `/send/recipient/details` | 05 Enter the proxy | The inputs for that type, checked against the destination's regex; **Check recipient details** | `POST /api/recipients/lookup` (acmt.023 / acmt.024) |
+| `/send/recipient/confirm` | 06 Confirm the recipient | The masked display name (e.g. `W** L***`); confirm or cancel (confirmation of payee, a mandatory fraud control) | none |
+| `/send/details` | steps 10–11 | Data the destination requires that the lookup doesn't give (e.g. purpose of payment); skipped if none | `GET /api/countries/{c}/requirements` |
+| `/send/review` | 07 Review and send | Recipient, send amount, total fees, rate, exactly what arrives, optional message, "send instantly" (HIGH priority, 60 s) where the destination supports it; **Send payment** asks for the one-time code (MFA) | `POST /api/payments` |
+| `/payments/{uetr}` | 08 In flight, 09 Arrived | "We are sending your payment now. This normally takes less than 60 seconds." Then "W** L*** received exactly SGD 135.00", or the rejection reason and the refund | `GET /api/payments/{uetr}` (polled every second) |
+
+Each screen has a short *Behind the scenes* note explaining what happens on the network, as in the overview. The old `/setup`, `/confirm` and `/status` routes redirect to the new ones.
+
+**Service API for the screens.** The types are in `ui/src/api/types.ts`; the service implements these endpoints (milestones 1–4):
+
+| Endpoint | Behind it (through `source-ips-operator`) |
+|---|---|
+| `GET /api/countries` | NexusPay Countries API |
+| `GET /api/countries/{code}/address-types` | Address types and inputs API |
+| `GET /api/countries/{code}/requirements` | `requiredMessageElements` from the Countries API |
+| `POST /api/quotes` `{destinationCountry, amountType: SEND\|RECEIVE, amount}` | `GET /v1/quotes`; the service adds its own fee, sorts the offers by rate, picks the highest (tightest spread) and returns `{chosen, offers, referenceRate}` |
+| `POST /api/recipients/lookup` `{destinationCountry, addressTypeId, values}` | `acmt.023` → `acmt.024`: returns `{lookupId, status: VERIFIED, displayName}` or `{status: FAILED, reasonCode, reasonText}`. The real name stays in the service, for screening |
+| `POST /api/payments` `{quoteId, lookupId, details, reference, timeCritical, otp}` | MFA and fraud checks, quote expiry, debit, UETR, `pacs.008` to the Source IPS; returns the payment |
+| `GET /api/payments/{uetr}` | The payment's status from the `pacs.002`: `SUBMITTED`, `PENDING`, `ACCC`, `RJCT`, `BLCK`, with reason and refund |
+
+Errors use `{reasonCode, description}`; the screens show `description`. Until the service implements these, `npm run dev:mock` answers them in the browser (`ui/src/api/mock.ts`). The mock follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
+
 ## 7. Data it owns
 
 - Sender accounts and balances (simulated core banking for the PoC).
@@ -175,7 +207,7 @@ Java 25 back end and a **React** front end for the Sender. The stack is the same
 | Framework | **Spring Boot 4.1** (Spring Framework 7): web, validation, actuator, security. |
 | ISO 20022 | The `iso20022` package in the service (see below): Java classes generated from the 17 Nexus XSDs in `contracts/xsd` with JAXB 4, plus XSD validation and the Nexus rules. |
 | Link to its IPS | Spring `RestClient` over mTLS to the Source IPS operator (no Fabric: this participant is indirect). |
-| Front end | **React 19 + TypeScript**, built with **Vite**; React Router for the setup → confirm → status screens, TanStack Query for API calls, and a TypeScript client generated from the service's OpenAPI file (`openapi-typescript`). |
+| Front end | **React 19 + TypeScript**, built with **Vite**; React Router for the sender screens (section 6.1), TanStack Query for API calls, and a TypeScript client generated from the service's OpenAPI file (`openapi-typescript`). |
 | API docs | springdoc-openapi: `/v3/api-docs`, which the React client is generated from. |
 | Data | PostgreSQL 18 with Flyway migrations. |
 | Tests | JUnit 5 with in-memory H2, and contract tests that replay `contracts/samples`. |
@@ -215,8 +247,9 @@ source-psp/
 │   └── src/test/java/...       # application context and iso20022 tests over contracts/samples
 ├── ui/                        # React 19 + TypeScript + Vite
 │   ├── Dockerfile, nginx/     # container image: nginx serves the app, forwards /api
-│   ├── src/pages/             # setup, confirm, status
-│   ├── src/api/               # client generated from the service's OpenAPI
+│   ├── src/pages/             # the sender screens (section 6.1)
+│   ├── src/api/               # API types and client; mock.ts answers in the browser (npm run dev:mock)
+│   ├── src/state/             # the payment being set up, across screens
 │   └── package.json
 └── docs/
 ```
@@ -258,7 +291,7 @@ cd ui
 npm run dev -- --host 0.0.0.0
 ```
 
-Open the UI at `http://localhost:5173/setup`. The UI proxies API requests to the backend on port `8081`. Swagger UI is at `http://localhost:8081/swagger-ui/index.html`; readiness is at `http://localhost:8081/actuator/health/readiness`.
+Open the UI at `http://localhost:5173/send/country`. Without the service, `npm run dev:mock` runs the screens on simulated data. The UI proxies API requests to the backend on port `8081`. Swagger UI is at `http://localhost:8081/swagger-ui/index.html`; readiness is at `http://localhost:8081/actuator/health/readiness`.
 
 Check that the URLs respond while both servers are running:
 

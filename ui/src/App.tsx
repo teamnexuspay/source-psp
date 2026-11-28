@@ -1,28 +1,45 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router'
-import SetupPage from './pages/SetupPage'
-import ConfirmPage from './pages/ConfirmPage'
-import StatusPage from './pages/StatusPage'
+import { Navigate, Route, Routes } from 'react-router'
+import { DraftProvider } from './state/draft'
+import CountryPage from './pages/CountryPage'
+import AmountPage from './pages/AmountPage'
+import QuotePage from './pages/QuotePage'
+import AddressTypePage from './pages/AddressTypePage'
+import RecipientPage from './pages/RecipientPage'
+import ConfirmRecipientPage from './pages/ConfirmRecipientPage'
+import DetailsPage from './pages/DetailsPage'
+import ReviewPage from './pages/ReviewPage'
+import PaymentPage from './pages/PaymentPage'
 
-// The three screens of a NexusPay payment from the Sender's side (README section 6).
+// The Sender's journey from the NexusPay overview (section 5, screens 01–09), in the Source PSP's
+// own app: there is no NexusPay app.
 export default function App() {
   return (
-    <div className="app">
-      <header>
-        <h1>NexusPay</h1>
-        <nav>
-          <NavLink to="/setup">1. Setup</NavLink>
-          <NavLink to="/confirm">2. Confirm</NavLink>
-          <NavLink to="/status">3. Status</NavLink>
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<Navigate to="/setup" replace />} />
-          <Route path="/setup" element={<SetupPage />} />
-          <Route path="/confirm" element={<ConfirmPage />} />
-          <Route path="/status" element={<StatusPage />} />
-        </Routes>
-      </main>
-    </div>
+    <DraftProvider>
+      <div className="app">
+        <header>
+          <h1>Send money abroad</h1>
+          <span className="via">via NexusPay</span>
+        </header>
+        <main>
+          <Routes>
+            <Route path="/" element={<Navigate to="/send/country" replace />} />
+            <Route path="/send/country" element={<CountryPage />} />
+            <Route path="/send/amount" element={<AmountPage />} />
+            <Route path="/send/quote" element={<QuotePage />} />
+            <Route path="/send/recipient" element={<AddressTypePage />} />
+            <Route path="/send/recipient/details" element={<RecipientPage />} />
+            <Route path="/send/recipient/confirm" element={<ConfirmRecipientPage />} />
+            <Route path="/send/details" element={<DetailsPage />} />
+            <Route path="/send/review" element={<ReviewPage />} />
+            <Route path="/payments/:uetr" element={<PaymentPage />} />
+            {/* earlier route names */}
+            <Route path="/setup" element={<Navigate to="/send/country" replace />} />
+            <Route path="/confirm" element={<Navigate to="/send/review" replace />} />
+            <Route path="/status" element={<Navigate to="/send/country" replace />} />
+            <Route path="*" element={<Navigate to="/send/country" replace />} />
+          </Routes>
+        </main>
+      </div>
+    </DraftProvider>
   )
 }
