@@ -2,6 +2,8 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { api } from '../api/client'
+import { AccountCard } from '../components/AccountCard'
+import { Flag } from '../components/Flag'
 import { Amount, Behind, ErrorNote, Screen } from '../components/ui'
 import { useDraft } from '../state/draft'
 import { fmtLeft, useCountdown } from './QuotePage'
@@ -12,24 +14,26 @@ import { fmtLeft, useCountdown } from './QuotePage'
 export default function ReviewPage() {
   const { draft, update, reset } = useDraft()
   const nav = useNavigate()
-  const { country, offer, recipient } = draft
+  const { account, country, offer, recipient } = draft
   const [reference, setReference] = useState(draft.reference ?? '')
   const [timeCritical, setTimeCritical] = useState(country?.highPriority ?? false)
   const [otp, setOtp] = useState('')
   const [askOtp, setAskOtp] = useState(false)
   const left = useCountdown(offer?.expiresAt)
   const send = useMutation({
-    mutationFn: () => api.pay({ quoteId: offer!.quoteId, lookupId: recipient!.lookupId, details: draft.details ?? {},
+    mutationFn: () => api.pay({ accountId: account!.id, quoteId: offer!.quoteId, lookupId: recipient!.lookupId, details: draft.details ?? {},
       reference: reference || undefined, timeCritical, otp }),
     onSuccess: (p) => { reset(); nav(`/payments/${p.uetr}`, { replace: true }) },
   })
-  if (!country || !offer || !recipient) return <Navigate to="/send/country" replace />
+  if (!account || !country || !offer || !recipient) return <Navigate to="/send/country" replace />
   const expired = left <= 0
+  const short = Number(offer.send.amount) > Number(account.available.amount)
 
   return (
     <Screen step={5} title="Review and send">
+      <AccountCard account={account} />
       <dl className="summary">
-        <dt>To</dt><dd><strong>{recipient.displayName}</strong> in {country.name}</dd>
+        <dt>To</dt><dd><Flag code={country.code} /> <strong>{recipient.displayName}</strong> in {country.name}</dd>
         <dt>You send</dt><dd><Amount m={offer.send} /></dd>
         <dt>Total fees</dt><dd><Amount m={offer.totalFeesInSourceCurrency} />, deducted from the amount you send</dd>
         <dt>Exchange rate</dt><dd>{offer.send.currency} 1 = {offer.receive.currency} {Number(offer.rate).toFixed(4)}</dd>
@@ -45,6 +49,7 @@ export default function ReviewPage() {
           <span>Send instantly (arrives in under 60 seconds, or is cancelled and refunded)</span>
         </label>
       )}
+      {short && <p className="error" role="alert">There isn't enough money in {account.name} for this payment.</p>}
       <p className={expired || left <= 60 ? 'warn' : 'muted'}>
         {expired ? 'The rate has expired: get a new one before sending.' : `Rate held for ${fmtLeft(left)}.`}
       </p>
@@ -65,7 +70,7 @@ export default function ReviewPage() {
       {!askOtp && (
         <div className="actions">
           <button className="secondary" onClick={() => nav(expired ? '/send/quote' : '/send/recipient/confirm')}>{expired ? 'Get a new rate' : 'Back'}</button>
-          <button disabled={expired} onClick={() => setAskOtp(true)}>Send payment</button>
+          <button disabled={expired || short} onClick={() => setAskOtp(true)}>Send payment</button>
         </div>
       )}
       <Behind>

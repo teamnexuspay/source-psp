@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
-import type { AddressType, Country, LookupResponse, Offer, QuoteRequest } from '../api/types'
+import type { Account, AddressType, Country, LookupResponse, Offer, QuoteRequest } from '../api/types'
 
 // The payment being set up, across the screens. Kept in sessionStorage so a reload doesn't lose
 // it; nothing here is sent anywhere until the Sender presses "Send payment".
 export type Draft = {
+  account?: Account
   country?: Country
   amount?: QuoteRequest
   offer?: Offer
@@ -36,7 +37,8 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     return d
   }
   const update = useCallback((d: Partial<Draft>) => setDraft((old) => save({ ...old, ...d })), [])
-  const reset = useCallback(() => setDraft(save({})), [])
+  // A new payment keeps the chosen account.
+  const reset = useCallback(() => setDraft((old) => save({ account: old.account })), [])
   return <DraftContext.Provider value={{ draft, update, reset }}>{children}</DraftContext.Provider>
 }
 

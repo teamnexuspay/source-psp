@@ -20,7 +20,7 @@ export default function QuotePage() {
   })
   const offer = data?.chosen
   const left = useCountdown(offer?.expiresAt)
-  if (!draft.country || !req) return <Navigate to="/send/amount" replace />
+  if (!draft.country || !req || !req.accountId) return <Navigate to="/send/amount" replace />
 
   return (
     <Screen step={2} title="Fees and exchange rate">

@@ -20,7 +20,16 @@ header h1 { font-size: 1.15rem; margin: 0; }
   border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font: inherit; cursor: pointer; }
 .choice:hover, .choice.selected { border-color: var(--brand); }
 .choice small { display: block; color: var(--muted); margin-top: 2px; }
-.flag { font-size: 1.6rem; }
+.flag { flex: none; border-radius: 3px; vertical-align: middle; }
+.flag.badge { display: inline-grid; place-items: center; width: 30px; height: 20px; background: #e6e9ef; color: var(--muted); font-size: .7rem; font-weight: 700; }
+.account { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f9fbff; margin-bottom: 14px; }
+.account > div { flex: 1; }
+.account strong { display: block; }
+.account small { display: block; color: var(--muted); font-size: .8rem; }
+button.link { background: none; color: var(--brand); padding: 4px 8px; }
+.list-title { font-size: .9rem; color: var(--muted); margin: 6px 0 8px; font-weight: 600; }
+.route { display: flex; align-items: center; gap: 6px; color: var(--muted); margin: -6px 0 14px; }
+.payee small .flag { width: 18px; height: 12px; }
 .field { display: grid; gap: 6px; margin: 0 0 14px; }
 .field > span { font-size: .9rem; color: var(--muted); }
 input, select { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }

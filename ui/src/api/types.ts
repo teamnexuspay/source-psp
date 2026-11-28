@@ -4,6 +4,18 @@
 
 export type Money = { amount: string; currency: string }
 
+/** GET /api/accounts: the Sender's own accounts (they are signed in to their PSP's app). The
+ * account fixes the source side: its country and currency are where the payment starts. */
+export type Account = {
+  id: string
+  name: string
+  maskedNumber: string // e.g. DE89 •••• 3000
+  country: string // ISO 3166 alpha-2 of the account (the source country)
+  countryName: string
+  currency: string
+  available: Money
+}
+
 /** GET /api/countries: destinations reachable through NexusPay (Countries API). */
 export type Country = {
   code: string // ISO 3166 alpha-2
@@ -43,6 +55,7 @@ export type Requirement = {
 
 /** POST /api/quotes body. */
 export type QuoteRequest = {
+  accountId: string // the source account: sets the source country and currency
   destinationCountry: string
   amountType: 'SEND' | 'RECEIVE' // the amount to send, or the exact amount to arrive
   amount: string
@@ -84,6 +97,7 @@ export type LookupResponse =
 
 /** POST /api/payments body: sent only after the Sender reviewed and authenticated. */
 export type PaymentRequest = {
+  accountId: string
   quoteId: string
   lookupId: string
   details: Record<string, string> // answers to the destination's requirements
@@ -97,6 +111,7 @@ export type PaymentStatus = 'SUBMITTED' | 'PENDING' | 'ACCC' | 'RJCT' | 'BLCK'
 /** GET /api/payments/{uetr}: the payment as the Sender sees it (from the pacs.002). */
 export type Payment = {
   uetr: string
+  accountId: string
   status: PaymentStatus
   displayName: string
   send: Money

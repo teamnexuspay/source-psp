@@ -133,14 +133,14 @@ The screens follow the user journey in the NexusPay overview (section 5, screens
 
 | Route | Spec screen | What the Sender sees and does | Service call |
 |---|---|---|---|
-| `/send/country` | 01 Choose the country | Destinations reachable through NexusPay, with currency and whether payments arrive in seconds | `GET /api/countries` |
-| `/send/amount` | 02 Enter an amount | **Either** the amount to send (EUR) **or** the exact amount to arrive (destination currency); the destination's limit | none |
+| `/send/country` | 01 Choose the country | **From:** the Sender's own account (name, masked number, country, available balance). It fixes the source country and currency, and is used straight away if there is only one; with several, the Sender picks one. **To:** destinations reachable through NexusPay (India, Singapore, Malaysia, the Philippines in the mock), with flag, currency and whether payments arrive in seconds; the account's own country is left out | `GET /api/accounts`, `GET /api/countries` |
+| `/send/amount` | 02 Enter an amount | **Either** the amount to send (in the account's currency) **or** the exact amount to arrive (destination currency); the destination's limit | none |
 | `/send/quote` | 03 See fees and rate | What they send, fees deducted (own fee and the recipient's bank fee), exchange rate, rate after fees, **exactly what arrives**, and how long the rate is held (600 s, with a countdown and refresh). Expandable: every FXP's offer with its spread; the PSP picked the tightest spread (highest rate) | `POST /api/quotes` |
 | `/send/recipient` | 04 Choose an address type | Mobile number, NRIC/FIN, company number (UEN), account with BIC, IBAN where accepted, built from the destination's address types | `GET /api/countries/{c}/address-types` |
 | `/send/recipient/details` | 05 Enter the proxy | The inputs for that type, checked against the destination's regex; **Check recipient details** | `POST /api/recipients/lookup` (acmt.023 / acmt.024) |
 | `/send/recipient/confirm` | 06 Confirm the recipient | The masked display name (e.g. `W** L***`); confirm or cancel (confirmation of payee, a mandatory fraud control) | none |
 | `/send/details` | steps 10–11 | Data the destination requires that the lookup doesn't give (e.g. purpose of payment); skipped if none | `GET /api/countries/{c}/requirements` |
-| `/send/review` | 07 Review and send | Recipient, send amount, total fees, rate, exactly what arrives, optional message, "send instantly" (HIGH priority, 60 s) where the destination supports it; **Send payment** asks for the one-time code (MFA) | `POST /api/payments` |
+| `/send/review` | 07 Review and send | The account paid from and its balance (Send is blocked if it isn't enough), recipient, send amount, total fees, rate, exactly what arrives, optional message, "send instantly" (HIGH priority, 60 s) where the destination supports it; **Send payment** asks for the one-time code (MFA) | `POST /api/payments` |
 | `/payments/{uetr}` | 08 In flight, 09 Arrived | "We are sending your payment now. This normally takes less than 60 seconds." Then "W** L*** received exactly SGD 135.00", or the rejection reason and the refund | `GET /api/payments/{uetr}` (polled every second) |
 
 Each screen has a short *Behind the scenes* note explaining what happens on the network, as in the overview. The old `/setup`, `/confirm` and `/status` routes redirect to the new ones.
@@ -149,15 +149,16 @@ Each screen has a short *Behind the scenes* note explaining what happens on the 
 
 | Endpoint | Behind it (through `source-ips-operator`) |
 |---|---|
+| `GET /api/accounts` | The Sender's own accounts at this PSP (signed-in session): `{id, name, maskedNumber, country, countryName, currency, available}`. The account sets the source country and currency |
 | `GET /api/countries` | NexusPay Countries API |
 | `GET /api/countries/{code}/address-types` | Address types and inputs API |
 | `GET /api/countries/{code}/requirements` | `requiredMessageElements` from the Countries API |
-| `POST /api/quotes` `{destinationCountry, amountType: SEND\|RECEIVE, amount}` | `GET /v1/quotes`; the service adds its own fee, sorts the offers by rate, picks the highest (tightest spread) and returns `{chosen, offers, referenceRate}` |
+| `POST /api/quotes` `{accountId, destinationCountry, amountType: SEND\|RECEIVE, amount}` | `GET /v1/quotes`; the service adds its own fee, sorts the offers by rate, picks the highest (tightest spread) and returns `{chosen, offers, referenceRate}` |
 | `POST /api/recipients/lookup` `{destinationCountry, addressTypeId, values}` | `acmt.023` → `acmt.024`: returns `{lookupId, status: VERIFIED, displayName}` or `{status: FAILED, reasonCode, reasonText}`. The real name stays in the service, for screening |
-| `POST /api/payments` `{quoteId, lookupId, details, reference, timeCritical, otp}` | MFA and fraud checks, quote expiry, debit, UETR, `pacs.008` to the Source IPS; returns the payment |
+| `POST /api/payments` `{accountId, quoteId, lookupId, details, reference, timeCritical, otp}` | MFA and fraud checks, quote expiry, available balance, debit, UETR, `pacs.008` to the Source IPS; returns the payment |
 | `GET /api/payments/{uetr}` | The payment's status from the `pacs.002`: `SUBMITTED`, `PENDING`, `ACCC`, `RJCT`, `BLCK`, with reason and refund |
 
-Errors use `{reasonCode, description}`; the screens show `description`. Until the service implements these, `npm run dev:mock` answers them in the browser (`ui/src/api/mock.ts`). The mock follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
+Errors use `{reasonCode, description}`; the screens show `description`. Until the service implements these, `npm run dev:mock` answers them in the browser (`ui/src/api/mock.ts`). The mock follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. The mock Sender has one account, `Everyday account` in Germany (EUR). India takes a UPI ID, a mobile number or an account with IFSC, and asks for an RBI purpose code and the recipient's town. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
 
 ## 7. Data it owns
 

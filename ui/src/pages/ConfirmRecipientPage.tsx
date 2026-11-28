@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, useNavigate } from 'react-router'
 import { api } from '../api/client'
+import { Flag } from '../components/Flag'
 import { Behind, Screen } from '../components/ui'
 import { useDraft } from '../state/draft'
 
@@ -21,7 +22,7 @@ export default function ConfirmRecipientPage() {
         <div className="avatar" aria-hidden>{draft.recipient.displayName.charAt(0)}</div>
         <div>
           <strong className="name">{draft.recipient.displayName}</strong>
-          <small>{shown}{draft.recipient.bankName ? ` · ${draft.recipient.bankName}` : ''}</small>
+          <small><Flag code={country.code} /> {shown}{draft.recipient.bankName ? ` · ${draft.recipient.bankName}` : ''}</small>
         </div>
       </div>
       <p className="muted">Only continue if you recognise this name. If you don't, cancel: money sent to the wrong person may not come back.</p>

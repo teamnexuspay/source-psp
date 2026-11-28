@@ -1,5 +1,5 @@
 import type {
-  AddressType, Country, LookupRequest, LookupResponse, Payment, PaymentRequest, QuoteRequest, QuoteResponse, Requirement,
+  Account, AddressType, Country, LookupRequest, LookupResponse, Payment, PaymentRequest, QuoteRequest, QuoteResponse, Requirement,
 } from './types'
 import { ApiError } from './types'
 import { mockApi } from './mock'
@@ -28,6 +28,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export type Api = {
+  accounts(): Promise<Account[]>
   countries(): Promise<Country[]>
   addressTypes(country: string): Promise<AddressType[]>
   requirements(country: string): Promise<Requirement[]>
@@ -38,6 +39,7 @@ export type Api = {
 }
 
 const httpApi: Api = {
+  accounts: () => call('GET', '/api/accounts'),
   countries: () => call('GET', '/api/countries'),
   addressTypes: (c) => call('GET', `/api/countries/${encodeURIComponent(c)}/address-types`),
   requirements: (c) => call('GET', `/api/countries/${encodeURIComponent(c)}/requirements`),

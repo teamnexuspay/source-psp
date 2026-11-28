@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, useNavigate } from 'react-router'
 import { api } from '../api/client'
+import { Flag } from '../components/Flag'
 import { Behind, ErrorNote, Screen } from '../components/ui'
 import { useDraft } from '../state/draft'
 
@@ -19,6 +20,7 @@ export default function AddressTypePage() {
 
   return (
     <Screen step={3} title={`How do you want to pay them in ${country.name}?`}>
+      <p className="route"><Flag code={country.code} /> {country.name}</p>
       {isPending && <p className="muted">Loading the options for {country.name}…</p>}
       <ErrorNote error={error} />
       <ul className="choices">
