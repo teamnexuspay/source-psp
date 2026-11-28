@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client'
 import { Amount, Behind, ErrorNote, Screen } from '../components/ui'
+import { useDraft } from '../state/draft'
 
 const FINAL = new Set(['ACCC', 'RJCT', 'BLCK'])
 
@@ -9,6 +11,8 @@ const FINAL = new Set(['ACCC', 'RJCT', 'BLCK'])
 // which learns the result from the pacs.002 that flows back through the Source IPS.
 export default function PaymentPage() {
   const { uetr = '' } = useParams()
+  const { reset } = useDraft()
+  useEffect(() => { reset() }, [reset])
   const { data: p, error } = useQuery({
     queryKey: ['payment', uetr],
     queryFn: () => api.payment(uetr),

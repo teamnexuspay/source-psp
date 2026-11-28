@@ -279,6 +279,16 @@ python contracts/tools/validate.py outbound contracts/samples/*_outbound.xml
 
 **Run the application locally**
 
+Use the build and run helper to build, test, validate contracts, start both servers, and wait for readiness:
+
+```bash
+./buildAndRun.sh
+```
+
+Use `./buildAndRun.sh --build-only` to run only the build and checks, or `./buildAndRun.sh --run-only` to start already-built components. Run `./buildAndRun.sh --help` for the remaining options.
+The helper starts the UI in mock mode until the Sender API milestones are implemented, while keeping the Spring backend running locally.
+Before building and starting, it stops existing instances of this service and UI on ports `8081` and `5173`.
+
 Start the backend and frontend in separate terminals from the repository root:
 
 ```bash

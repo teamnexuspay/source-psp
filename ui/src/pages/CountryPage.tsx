@@ -53,21 +53,23 @@ export default function CountryPage() {
             </span>
           )} />
       )}
-      {account && countries.data && (
-        <Dropdown label="To" items={destinations} value={country} keyOf={(c) => c.code} onChange={pickCountry}
-          placeholder="Choose the destination country"
-          render={(c) => (
-            <span className="opt"><Flag code={c.code} />
-              <span><strong>{c.name}</strong>
-                <small>{c.currencyName ?? c.currency} ({c.currency}){c.highPriority ? ' · arrives in seconds' : ''}</small></span>
-            </span>
-          )} />
-      )}
-      {account && country && (
-        <p className="route"><Flag code={account.country} /> {account.currency} → <Flag code={country.code} /> {country.currency}</p>
-      )}
-      <div className="actions">
-        <button disabled={!account || !country} onClick={() => nav('/send/amount')}>Continue</button>
+      <div className="country-destination">
+        {account && countries.data && (
+          <Dropdown label="To" items={destinations} value={country} keyOf={(c) => c.code} onChange={pickCountry}
+            placeholder="Choose the destination country"
+            render={(c) => (
+              <span className="opt"><Flag code={c.code} />
+                <span><strong>{c.name}</strong>
+                  <small>{c.currencyName ?? c.currency} ({c.currency}){c.highPriority ? ' · arrives in seconds' : ''}</small></span>
+              </span>
+            )} />
+        )}
+        {account && country && (
+          <p className="route"><Flag code={account.country} /> {account.currency} → <Flag code={country.code} /> {country.currency}</p>
+        )}
+        <div className="actions">
+          <button disabled={!account || !country} onClick={() => nav('/send/amount')}>Continue</button>
+        </div>
       </div>
       <Behind>
         There is no NexusPay app: you use your own bank's app, and the payment starts from the account you pick, in its country and

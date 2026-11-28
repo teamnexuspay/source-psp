@@ -12,7 +12,7 @@ import { fmtLeft, useCountdown } from './QuotePage'
 // one-time code (multi-factor authentication), then the PSP runs its fraud checks, debits the
 // Sender and sends the pacs.008 to the Source IPS, marked time-critical or not.
 export default function ReviewPage() {
-  const { draft, update, reset } = useDraft()
+  const { draft, update } = useDraft()
   const nav = useNavigate()
   const { account, country, offer, recipient } = draft
   const [reference, setReference] = useState(draft.reference ?? '')
@@ -23,7 +23,7 @@ export default function ReviewPage() {
   const send = useMutation({
     mutationFn: () => api.pay({ accountId: account!.id, quoteId: offer!.quoteId, lookupId: recipient!.lookupId, details: draft.details ?? {},
       reference: reference || undefined, timeCritical, otp }),
-    onSuccess: (p) => { reset(); nav(`/payments/${p.uetr}`, { replace: true }) },
+    onSuccess: (p) => nav(`/payments/${p.uetr}`, { replace: true }),
   })
   if (!account || !country || !offer || !recipient) return <Navigate to="/send/country" replace />
   const expired = left <= 0

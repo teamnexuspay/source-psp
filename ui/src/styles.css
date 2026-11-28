@@ -78,6 +78,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .behind summary { cursor: pointer; font-weight: 600; }
 .behind div { margin-top: 6px; line-height: 1.45; }
 .dropdown { position: relative; margin-bottom: 14px; }
+.country-destination { display: grid; gap: 14px; }
+.country-destination .dropdown, .country-destination .route, .country-destination .actions { margin: 0; }
 .dropdown-label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
 .dropdown-trigger { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: var(--card); color: var(--ink);
   border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font: inherit; cursor: pointer; }
