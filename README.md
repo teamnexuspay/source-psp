@@ -1,2 +1,205 @@
-# source-psp
-Indirect participant, through its IPS operator;Gets reference data and FX quotes, picks a quote (may add a markup), resolves the proxy, shows the name, screens for sanctions, debits the sender (step 1) and sends the pacs.008 (step 2). Tells the sender when it's done (step 13)
+# Source PSP
+
+**Indirect participant, through its IPS operator.** Gets reference data and FX quotes, picks a quote (may add a markup), resolves the proxy, shows the name, screens for sanctions, debits the Sender (step 1) and sends the `pacs.008` (step 2). Tells the Sender when it's done (step 13).
+
+> The Sender's bank or wallet: builds the payment, shows the Sender exactly what will happen, debits the Sender and starts the cross-border payment.
+
+Part of the **NexusPay** proof of concept: a multilateral instant cross-border payment scheme that implements the BIS Innovation Hub **Project Nexus** specification on **Hyperledger Fabric**. Each participant in a Nexus payment is a separate repository.
+
+**Status:** specification, ready for implementation · **Owner:** NexusPay Technical Operator · **Contact:** teamnexuspay@gmail.com
+
+---
+
+## 1. Where this repo fits
+
+| Repo | Participant |
+|---|---|
+| `nexuspay-network` (repo 1, link to be added) | NexusPay gateway, Fabric network and chaincode |
+| [`source-psp`](https://github.com/teamnexuspay/source-psp) | Source PSP **← this repo** |
+| [`source-ips-operator`](https://github.com/teamnexuspay/source-ips-operator) | Source IPS Operator |
+| [`fxp`](https://github.com/teamnexuspay/fxp) | FX Provider (FXP) |
+| [`source-sap`](https://github.com/teamnexuspay/source-sap) | Source SAP |
+| [`destination-ips-operator`](https://github.com/teamnexuspay/destination-ips-operator) | Destination IPS Operator |
+| [`destination-sap`](https://github.com/teamnexuspay/destination-sap) | Destination SAP |
+| [`destination-psp`](https://github.com/teamnexuspay/destination-psp) | Destination PSP |
+
+**The 13-step payment** (2024 worked example in the spec: EUR → SGD, €100 debited, rate 1.3774, S$135 credited). NexusPay holds no funds: it coordinates two domestic instant payments (steps 3 and 11), and the chaincode confirms within 60 seconds or reverses.
+
+```mermaid
+sequenceDiagram
+    participant SP as Source PSP
+    participant SI as Source IPS
+    participant SS as Source SAP (FXP's EUR a/c)
+    participant N as NexusPay gateways (Fabric)
+    participant FX as FXP
+    participant DI as Destination IPS
+    participant DS as Destination SAP (FXP's SGD a/c)
+    participant DP as Destination PSP
+    Note over SP,DP: Before step 1: reference data, quotes, acmt.023/acmt.024 proxy resolution, Sender confirms
+    SP->>SP: 1. Debit Sender €100 (keeps €1.50 fee)
+    SP->>SI: 2. pacs.008
+    SI->>SS: 3. Settle €98.50: Source PSP → FXP's EUR account
+    SI->>N: 4. Forward pacs.008 to the Source Gateway
+    N->>N: 5. Look up quote, apply 1.3774 → S$135.67, transform agents
+    N->>DI: 6. Forward pacs.008 to the Destination IPS
+    DI->>DS: 7. Send to the Destination SAP for review
+    DS-->>DI: 8. FXP has the funds: approve payout
+    DI->>DP: 9. pacs.008 for acceptance
+    DP-->>DI: 10. Accept
+    DI->>DP: 11. Settle S$135.67: FXP's SGD account → Destination PSP
+    DP->>DP: 12. Deduct S$0.67 fee, credit Recipient S$135
+    DP-->>SP: 13. pacs.002 back via Destination IPS → NexusPay → Source IPS; Sender told
+    N-->>FX: Payment notification (callback)
+```
+
+## 2. Role
+
+The Source Payment Service Provider holds the **Sender's account**. It runs the customer-facing journey (app or API), gathers everything needed for a valid payment, gets the Sender's explicit confirmation, debits the account and submits the `pacs.008` to its domestic IPS. It never talks to the NexusPay gateway directly.
+
+**How it connects:** through the **Source IPS** only (`source-ips-operator`). The IPSO may pass the Nexus APIs through unchanged or wrap them in domestic conventions.
+
+## 3. Responsibilities
+
+1. Offer cross-border payments to countries and currencies reachable through NexusPay (`GET /countries`).
+2. Collect the recipient address: proxy (mobile, email, national ID...) or account details, using the address types and input rules for the destination country, including any regex validation.
+3. Resolve the recipient with `acmt.023` and show the returned (possibly masked) display name so the Sender can confirm before paying. Never pay a name the Sender has not seen.
+4. Get FX quotes (`GET /quotes`) and pick one, optionally adding its own markup to the rate; or, if the PSP provides its own FX, compute fees and amounts (`GET /fees-and-amounts`). Show debit amount, rate (including any markup), Destination PSP fee, Source PSP fee and credit amount.
+5. Add a Purpose / Category Purpose code when the destination country requires it (from the countries API).
+6. Obtain the Sender's confirmation, run sanctions and fraud checks, check the quote has not expired, then **debit the Sender** (or reserve funds).
+7. Generate the **UETR** and build the `pacs.008` with the selected quote ID, agreed rate, intermediary agents (Source SAP, Destination SAP), FXP account and charges.
+8. Track status: handle `pacs.002` (`ACCC`, `BLCK`, `RJCT`; Nexus does not forward `PDNG`), send `pacs.028` if no answer arrives, release or refund funds on reject, notify the Sender.
+9. Handle returns (sent as a new `pacs.008` in this release; `pacs.004` is defined for future use only) and investigations raised by the Sender.
+
+## 4. Interfaces
+
+| Direction | Interface | Purpose |
+|---|---|---|
+| Calls (via Source IPS) | `GET /countries`, `/countries/{c}/address-types`, `/financial-institutions` | Reference data, cached with ETags |
+| Calls (via Source IPS) | `GET /quotes`, `GET /fees-and-amounts` | FX quote or own-FX fee computation |
+| Sends | `acmt.023` | Proxy or account resolution request |
+| Receives | `acmt.024` | Resolved account, display name, or reason it failed |
+| Sends | `pacs.008` | Payment instruction |
+| Receives | `pacs.002` | Accepted (`ACCC`), rejected (`RJCT` + reason) or pending |
+| Sends | `pacs.028` | Status request when no `pacs.002` arrives in time |
+| Exposes | Sender UI or REST API | Demo front end: country, amount, recipient, quote, confirm, status |
+
+## 5. Data contract
+
+Source of truth: **Nexus Message Specifications** (`2026-10-29-Nexus-Message-Specifications-final.xlsx`, Nexus Message Guidelines, all messages in draft), extracted to [`contracts/`](contracts/): `CONTRACTS.md` (required fields and reject rules per message) and one CSV per message and direction. The guidelines govern **IPSO ↔ Nexus** messages; for this PoC every IPSO also applies them to its own PSPs and SAPs, so all repos share one data model. Status legend (CPMI): **M** mandatory · **RC** recommended · **C** conditional · **O** optional · **N** must not be present (rejected).
+
+| Message (spec sheet) | Role | Fields this repo sets |
+|---|---|---|
+| `pacs.008` (IPSO to Nexus) | Builds it; Source IPS forwards | `GrpHdr`: `NbOfTxs`=1, `SttlmMtd`=`CLRG`. `PmtId`: `EndToEndId`, **`UETR`** (UUID v4). `IntrBkSttlmAmt` (source currency, e.g. €98.50), `IntrBkSttlmDt`, `InstdAmt`, `AgrdRate` (`UnitCcy`, `QtdCcy`, `PreAgrdXchgRate` with exactly **8 decimals**, `QtId`), `ChrgBr`=**`DEBT`**, **`ChrgsInf` ×2** (Source PSP fee and Destination PSP fee), `InstgAgt`=Source PSP, `InstdAgt`=Source SAP, `IntrmyAgt1`/`IntrmyAgt1Acct` (Source SAP, FXP account), `IntrmyAgt2`/`IntrmyAgt2Acct` (Destination SAP, FXP account), `Dbtr` (name, town, country), `DbtrAcct`, `DbtrAgt`, `CdtrAgt`, `Cdtr` (name, town, country), `CdtrAcct`, `Purp` (RC) |
+| `acmt.023` (Prox / Acct) | Builds the request; Message ID is generated by the Source PSP | Proxy lookup: `Prxy/Tp/Cd` (`MBNO`, `NIDN`, …), `Prxy/Id`, **country under Agent mandatory**. Account verification: account ID and **Agent/FI mandatory** |
+| `acmt.024` (Nexus to IPSO) | Reads | Verification result (boolean, **case-sensitive**), account, display name |
+| `pacs.002` (Nexus to IPSO) | Reads | `TxSts`: `ACCC`, `BLCK` or `RJCT` (+ `StsRsnInf/Rsn/Cd`). Nexus sends a destination `ACWP` as `ACCC` and does **not** forward `PDNG` |
+| `pacs.028` | Optional | Status request for an unanswered payment (independent of the Nexus-side `pacs.028`) |
+
+**Rules that hit the Source PSP most often** (Nexus rejects with `pacs.002 RJCT` + code): duplicate `UETR` or Message ID → `DUPL`; amount outside Source/Destination IPS limits → `AM02`; amount or rate not equal to the quote → `AM09`; quote unknown → `FF02`, **expired** → `DS04`; currency not configured or not the quote's → `CURR`; `ChrgBr` not `DEBT` → `BE19`; `HIGH` priority to a destination without High-Priority support → `AG02`; `AccptncDtTm` + SLA already passed → `AB06`. **Own-FX PSPs** leave `QtId` out; `PreAgrdXchgRate` is then mandatory for transparency.
+
+**Schemas and samples for this repo** (in [`contracts/xsd/`](contracts/xsd/) and [`contracts/samples/`](contracts/samples/); check a message with `python contracts/tools/validate.py inbound|outbound file.xml`):
+
+| Schema | Direction | Used for |
+|---|---|---|
+| [`pacs.008.001.13_Nexus_inbound.xsd`](contracts/xsd/pacs.008.001.13_Nexus_inbound.xsd) · [sample](contracts/samples/pacs.008.001.13_inbound.xml) | IPSO → Nexus | Leg 1 payment instruction |
+| [`acmt.023.001.04_Nexus_inbound.xsd`](contracts/xsd/acmt.023.001.04_Nexus_inbound.xsd) · [sample](contracts/samples/acmt.023.001.04_inbound.xml) | IPSO → Nexus | Proxy resolution / account verification request |
+| [`acmt.024.001.04_Nexus_outbound.xsd`](contracts/xsd/acmt.024.001.04_Nexus_outbound.xsd) · [sample](contracts/samples/acmt.024.001.04_outbound.xml) | Nexus → IPSO | Answer (or Nexus-generated negative) to the source side |
+| [`pacs.002.001.15_Nexus_outbound.xsd`](contracts/xsd/pacs.002.001.15_Nexus_outbound.xsd) · [sample](contracts/samples/pacs.002.001.15_outbound.xml) | Nexus → IPSO | Leg 4 status to the source side / Leg 5 confirmation to the Destination PSP |
+| [`pacs.028.001.06_Nexus_inbound.xsd`](contracts/xsd/pacs.028.001.06_Nexus_inbound.xsd) · [sample](contracts/samples/pacs.028.001.06_inbound.xml) | IPSO → Nexus | Source-initiated investigation |
+
+An XSD failure is refused at the gateway with **HTTP 400**; after **HTTP 202**, rule failures come back as `admi.002` (`FF02`, `AG09`, `DS28`) and business failures as `pacs.002 RJCT` (payments) or a negative `acmt.024` (resolution).
+
+The PSP-to-IPS format is chosen by the IPSO; in this PoC the Source IPS accepts these Nexus formats from its PSPs and fills the IPS-owned fields (Message ID with its BIC-11, `AccptncDtTm`, `ClrSys/Cd`).
+
+**Rules from the XSDs that matter here:**
+
+- **acmt.023 you build:** Message ID `…NXAC231…` for proxy resolution or `…NXAC232…` for account verification. **Verification ID** (35 chars) = `YYYYMMDD` + Source IPSO ID (11) + **your** PSP ID (11) + sequence (5), unique network-wide; it comes back as `OrgnlId` in the acmt.024. The **Creator** is the Debtor: name and one identification are mandatory. Use either `Acct/Prxy` (proxy) or `Acct/Id` (account), never both.
+- **acmt.024 you read:** `Vrfctn` is `true`/`false` (lower case). When `false`, `Rsn/Cd` explains why (e.g. `AGNT` agent not registered or inactive, `DUPL`, `BNOR`, `NORR`, `NR01`, `DS28`); with `PN02` the updated party is still returned. When `true`, `UpdtdPtyAndAcctId` carries the creditor name (possibly masked), account and agent to put into the pacs.008.
+- **pacs.008 limits:** Debtor and Creditor need name, town and country; at most 2 address lines; one unstructured remittance line (140 chars); structured remittance at most 9,000 characters; `LclInstrm` only `INST`, `RTR` (return) or `POS` (QR / point of sale). `IntrmyAgt1/2` and their accounts are recommended: if you leave them out Nexus fills them from the quote.
+- **Without a quote (own FX):** omit `QtId`; `PreAgrdXchgRate` is still mandatory and your institution needs an active FX registration for the corridor, or the payment is rejected.
+- **Timing:** `AccptncDtTm` plus the scheme time limit (`NNPMET` for NORM, `NHPMET` for HIGH) must still be in the future when Nexus receives the payment (`AB06`). `HIGH` priority only to destinations that support it (`AG02`).
+
+## 6. Flows to implement
+
+1. **Setup:** country → amount → address type → address input → `acmt.023` → show name → quote/fees → confirm (steps 1–15 in spec 11.1).
+2. **Happy path (13-step payment):** debit Sender (**step 1**) → send `pacs.008` to the Source IPS (**step 2**) → steps 3–12 run in the IPSs, SAPs and NexusPay → `pacs.002 ACCC` arrives → tell the Sender it is done (**step 13**).
+3. **Reject:** `pacs.002 RJCT` → reverse the debit → show the reason in plain language.
+4. **No response:** after the SLA, `pacs.028`. A High-Priority payment that runs out of time is cancelled by Nexus (`camt.056` to the Destination IPS) and comes back as `RJCT`.
+5. **Return:** process an incoming return (`pacs.008` in this release).
+
+## 7. Data it owns
+
+- Sender accounts and balances (simulated core banking for the PoC).
+- Payment records keyed by UETR: quote ID, amounts, fees, status history.
+- Cached reference data (countries, address types, PSP directory) with ETags.
+- No storage of other banks' customer data beyond what the payment needs.
+
+## 8. Errors, exceptions and timeouts
+
+- Quote expired before confirmation → fetch a new quote, never pay at a stale rate.
+- `acmt.024` says account not found / proxy not registered → stop, show reason.
+- `pacs.002 RJCT` reason codes (e.g. `AC04` closed account, `AB05` timeout) mapped to Sender-friendly messages.
+- Duplicate submission: same UETR must never be debited twice (idempotency key = UETR).
+
+## 9. On NexusPay (Hyperledger Fabric)
+
+- The Source PSP is **not** a Fabric organisation; it reaches NexusPay through the Source IPS.
+- Its UETR becomes the ledger key for the payment, so the PSP can trace it end to end via the IPSO's Track and Trace API.
+- The 60-second window starts when the Source IPS submits the `pacs.008`; the PSP should debit and submit immediately after confirmation.
+
+## Shared rules (apply to every repo)
+
+| Rule | Requirement |
+|---|---|
+| Message standard | ISO 20022 2025 release: `pacs.008.001.13`, `pacs.002.001.15`, `acmt.023.001.04`, `acmt.024.001.04`, `pacs.028.001.06`, `camt.054.001.13`, `camt.056.001.11`, `camt.029.001.13`, `admi.002.001.01`, `admi.004.001.02` (`pacs.004.001.14` defined for future use only). Validate against the Nexus inbound/outbound XSDs. |
+| Message ID | 35 characters: `YYYYMMDD` + `N` + `X` + type (`PS08`, `PS02`, `PS28`, `AC23`, `AC24`, `CA54`, `CA56`, `CA29`) + purpose digit (`1` default / proxy, `2` account verification) + 8-char sender sequence + 11-char sender ID (BIC-11 or Nexus-assigned) + `X`; date today or yesterday (UTC); unique per sender. |
+| Payment ID | Every payment carries a **UETR** (UUID v4, RFC 4122), unchanged end to end and repeated in every `pacs.002` and any return. |
+| Time | **UTC** in all messages, logs and APIs, millisecond precision `YYYY-MM-DDThh:mm:ss.sssZ`; numeric offsets are rejected. |
+| Codes | ISO 20022 External Code Set only, in `<Cd>` (status, reason, proxy type, purpose). `<Prtry>` is rejected. |
+| One payment per message | `NbOfTxs` = 1; `ChrgBr` = `DEBT`; two `ChrgsInf` lines (Source PSP fee, Destination PSP fee). |
+| Character set | Restricted Latin set (CPMI). Identifiers must not start/end with `/` or contain `//`. |
+| Timing | The NexusPay chaincode enforces a **60-second** end-to-end window for a payment. Every hop must respond well inside it. |
+| Fees | Fully transparent: debit amount, effective FX rate, Destination PSP deducted fee (computed in advance) and credit amount are known before the Sender confirms. |
+| Security (direct connections) | mTLS with OAuth2 client credentials bound to the certificate, per-API scopes, RFC 9421 message signatures (`rsa-pss-sha512`), `Content-Digest: sha-512`. On NexusPay the client certificate maps to a Fabric MSP identity. |
+| Async semantics | `202 Accepted` means "received for processing", never "payment succeeded". The business answer arrives later as its own message. An XSD failure is refused with **HTTP 400**. |
+| Personal data | Keep it out of logs and reports; operations APIs never return personal data. |
+
+## 10. Suggested repository layout
+
+```text
+source-psp/
+├── api/            # REST API for the Sender app (OpenAPI)
+├── ui/             # minimal demo front end
+├── core/           # accounts, debit/credit, payment records
+├── setup/          # countries, address types, quotes, fees, acmt.023 client
+├── iso20022/       # pacs.008/pacs.002/acmt.023/acmt.024 builders + XSD validation
+├── ips-client/     # connector to source-ips-operator
+├── test/           # unit + contract tests with recorded messages
+└── docs/
+```
+
+Language is not fixed yet (Go or Node.js/TypeScript both fit Fabric well). Keep ISO 20022 handling behind one `iso20022/` module so XSD validation and message building are shared and testable.
+
+## 11. Milestones
+
+1. Sender API and simulated accounts.
+2. Payment setup flow with mocked Source IPS.
+3. acmt.023/acmt.024 and quote selection.
+4. pacs.008 submission and pacs.002 handling end to end against `source-ips-operator`.
+5. Exceptions: reject, timeout, pacs.028, recall.
+
+## 12. Acceptance criteria (definition of done)
+
+- A demo Sender can pay a proxy in another country and sees debit, rate, fees and credit before confirming.
+- Every outgoing message validates against the Nexus inbound XSD.
+- Rejects refund the Sender automatically and show a clear reason.
+- No double debit for a repeated UETR.
+- End-to-end happy path completes inside 60 seconds in the integration environment.
+
+## 13. References
+
+- NexusPay: Overview and Technical Specification (project document): https://claude.ai/artifact/K7BPGGMjGQBtAJqWFsUkBd
+- Spec sections 11.1 (Payment setup), 11.2 (Addressing), 11.4 (Payment processing), 11.6 (Messaging), 11.8 (Payments APIs)
+- Nexus Payments Docs: https://docs.nexusglobalpayments.org
+- Message guidelines and XSDs: https://docs.nexusglobalpayments.org/messaging-and-translation/message-guidelines-excel
+- Data contract extract: [`contracts/CONTRACTS.md`](contracts/CONTRACTS.md), from `2026-10-29-Nexus-Message-Specifications-final.xlsx`
