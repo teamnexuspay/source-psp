@@ -1,10 +1,12 @@
 // Country flags drawn as small SVGs (emoji flags don't render on Windows). Simplified shapes,
 // sized 30×20; unknown countries get a neutral badge with the country code.
 
+import type { ReactNode } from 'react'
+
 const W = 30
 const H = 20
 
-function Svg({ code, children }: { code: string; children: unknown }) {
+function Svg({ code, children }: { code: string; children: ReactNode }) {
   return (
     <svg className="flag" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Flag: ${code}`}>
       {children}
