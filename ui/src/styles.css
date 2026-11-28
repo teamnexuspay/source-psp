@@ -77,3 +77,19 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .behind { margin-top: 18px; font-size: .82rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; }
 .behind summary { cursor: pointer; font-weight: 600; }
 .behind div { margin-top: 6px; line-height: 1.45; }
+.dropdown { position: relative; margin-bottom: 14px; }
+.dropdown-label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+.dropdown-trigger { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font: inherit; cursor: pointer; }
+.dropdown-trigger:hover, .dropdown-trigger[aria-expanded="true"] { border-color: var(--brand); }
+.dropdown-value { flex: 1; min-width: 0; }
+.caret { color: var(--muted); }
+.dropdown-list { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); max-height: 320px; overflow: auto; }
+.dropdown-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.dropdown-list li.active { background: #eef3ff; }
+.dropdown-list li .opt { flex: 1; }
+.tick { color: var(--brand); font-weight: 700; }
+.opt { display: flex; align-items: center; gap: 12px; }
+.opt strong { display: block; }
+.opt small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }

@@ -5,15 +5,17 @@ import { ApiError } from './types'
 import type { Api } from './client'
 
 // An in-browser stand-in for the Source PSP service, for `npm run dev:mock` and demos. It follows
-// the spec's worked example (EUR → SGD, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67) and
+// the spec's worked example (EUR → SGD, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67), with
+// a second account in Singapore (SGD) so the Sender can pay from either country, and
 // three FXPs that each quote a random spread around a mid rate; the PSP takes the tightest.
 
 const SOURCE_FEE = 150 // minor units, in the account's currency
-const MID = 1.3774
 
 const accounts: Account[] = [
   { id: 'acc-1', name: 'Everyday account', maskedNumber: 'DE89 •••• 3000', country: 'DE', countryName: 'Germany', currency: 'EUR',
     available: { amount: '2450.00', currency: 'EUR' } },
+  { id: 'acc-2', name: 'SGD savings', maskedNumber: 'SG •••• 4521', country: 'SG', countryName: 'Singapore', currency: 'SGD',
+    available: { amount: '3800.00', currency: 'SGD' } },
 ]
 const FXPS = ['Atlas FX', 'Borealis Markets', 'Cobalt Currency']
 
@@ -24,8 +26,9 @@ const countries: Country[] = [
   { code: 'MY', name: 'Malaysia', currency: 'MYR', currencyName: 'Malaysian ringgit', maxAmount: '50000.00', highPriority: false },
   { code: 'PH', name: 'Philippines', currency: 'PHP', currencyName: 'Philippine peso', maxAmount: '50000.00', highPriority: true },
 ]
-const mids: Record<string, number> = { SGD: MID, MYR: 4.9213, PHP: 64.3010, INR: 97.8520 }
-const destFee: Record<string, number> = { SGD: 67, MYR: 150, PHP: 2500, INR: 5000 } // minor units
+// Mid rates per 1 EUR; a pair's mid is the cross of the two (SGD → INR = 97.8520 / 1.3774).
+const mids: Record<string, number> = { EUR: 1, SGD: 1.3774, MYR: 4.9213, PHP: 64.3010, INR: 97.8520 }
+const destFee: Record<string, number> = { EUR: 50, SGD: 67, MYR: 150, PHP: 2500, INR: 5000 } // minor units
 
 const addressTypes: Record<string, AddressType[]> = {
   SG: [
@@ -88,7 +91,7 @@ const quotes = new Map<string, Stored>()
 const lookups = new Map<string, { displayName: string }>()
 const payments = new Map<string, Payment & { t0: number; reject?: { code: string; text: string } }>()
 
-function offer(fxp: string, rate: number, req: QuoteRequest, src: string, ccy: string): Offer {
+function offer(fxp: string, rate: number, mid: number, req: QuoteRequest, src: string, ccy: string): Offer {
   const fee = destFee[ccy] ?? 0
   const r8 = Math.round(rate * 1e8) / 1e8
   let srcInterbank: number, dstInterbank: number
@@ -106,7 +109,7 @@ function offer(fxp: string, rate: number, req: QuoteRequest, src: string, ccy: s
   if (srcInterbank <= 0 || receive <= 0) throw new ApiError(400, 'The amount is too small to cover the fees')
   return {
     quoteId: uuid(), fxpName: fxp, rate: r8.toFixed(8),
-    spreadBps: Math.round(((mids[ccy] - r8) / mids[ccy]) * 10000),
+    spreadBps: Math.round(((mid - r8) / mid) * 10000),
     send: { amount: fmt(send), currency: src },
     sourcePspFee: { amount: fmt(SOURCE_FEE), currency: src },
     destinationPspFee: { amount: fmt(fee), currency: ccy },
@@ -128,8 +131,8 @@ export const mockApi: Api = {
     if (!a) throw new ApiError(404, 'Unknown account')
     const k = countries.find((x) => x.code === req.destinationCountry)
     if (!k || k.code === a.country) throw new ApiError(404, 'Country not reachable')
-    const mid = mids[k.currency]
-    const offers = FXPS.map((f) => offer(f, mid * (1 - (5 + Math.random() * 45) / 10000), req, a.currency, k.currency))
+    const mid = mids[k.currency] / mids[a.currency]
+    const offers = FXPS.map((f) => offer(f, mid * (1 - (5 + Math.random() * 45) / 10000), mid, req, a.currency, k.currency))
       .sort((a, b) => Number(b.rate) - Number(a.rate)) // tightest spread = highest rate first
     if (k.maxAmount && Number(offers[0].receive.amount) > Number(k.maxAmount)) throw new ApiError(400, `Above the ${k.name} limit of ${k.currency} ${k.maxAmount}`)
     offers.forEach((o) => quotes.set(o.quoteId, { offer: o, country: k.code }))
