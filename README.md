@@ -164,21 +164,65 @@ The PSP-to-IPS format is chosen by the IPSO; in this PoC the Source IPS accepts 
 | Async semantics | `202 Accepted` means "received for processing", never "payment succeeded". The business answer arrives later as its own message. An XSD failure is refused with **HTTP 400**. |
 | Personal data | Keep it out of logs and reports; operations APIs never return personal data. |
 
-## 10. Suggested repository layout
+## 10. Technology stack and repository layout
+
+Java 25 back end and a **React** front end for the Sender. The stack is the same in every NexusPay participant repo, so code and people can move between them.
+
+| Area | Choice |
+|---|---|
+| Language | **Java 25** (LTS); records, sealed types and virtual threads are fine to use. |
+| Build | **Gradle 9.4** through the wrapper (`./gradlew`), Kotlin DSL, versions in `gradle/libs.versions.toml`. No Maven. |
+| Framework | **Spring Boot 4.0** (Spring Framework 7): web, validation, actuator, security. |
+| ISO 20022 | **`nexuspay-contracts`** in `contracts/java` (see below): Java classes generated from the 17 Nexus XSDs with JAXB 4, plus XSD validation and the Nexus rules. |
+| Link to its IPS | Spring `RestClient` over mTLS to the Source IPS operator (no Fabric: this participant is indirect). |
+| Front end | **React 19 + TypeScript**, built with **Vite**; React Router for the setup → confirm → status screens, TanStack Query for API calls, and a TypeScript client generated from the service's OpenAPI file (`openapi-typescript`). |
+| API docs | springdoc-openapi: `/v3/api-docs`, which the React client is generated from. |
+| Data | PostgreSQL 18 with Flyway migrations. |
+| Tests | JUnit 5, Testcontainers (PostgreSQL), and contract tests that replay `contracts/samples`. |
+| Local run | Docker Compose (`compose.yaml`). |
+
+**Layout**
 
 ```text
 source-psp/
-├── api/            # REST API for the Sender app (OpenAPI)
-├── ui/             # minimal demo front end
-├── core/           # accounts, debit/credit, payment records
-├── setup/          # countries, address types, quotes, fees, acmt.023 client
-├── iso20022/       # pacs.008/pacs.002/acmt.023/acmt.024 builders + XSD validation
-├── ips-client/     # connector to source-ips-operator
-├── test/           # unit + contract tests with recorded messages
+├── settings.gradle.kts        # includeBuild("contracts/java"), include("service")
+├── build.gradle.kts           # Java 25 toolchain for every subproject
+├── gradle/libs.versions.toml  # one place for versions
+├── gradlew, gradlew.bat, gradle/wrapper/
+├── compose.yaml               # PostgreSQL, the service and the UI
+├── contracts/                 # XSDs, samples, CONTRACTS.md (unchanged)
+│   └── java/                  # nexuspay-contracts library (Java 25, Gradle)
+├── service/                   # Spring Boot 4 application
+│   └── src/main/java/com/nexuspay/sourcepsp/
+│       ├── api/        # REST API for the React app (OpenAPI)
+│       ├── core/       # accounts, debit/credit, payment records
+│       ├── setup/      # countries, address types, quotes, fees, acmt.023 client
+│       ├── payments/   # builds pacs.008, handles pacs.002 (uses nexuspay-contracts)
+│       └── ipsclient/  # connector to source-ips-operator
+├── ui/                        # React 19 + TypeScript + Vite
+│   ├── src/pages/             # setup, confirm, status
+│   ├── src/api/               # client generated from the service's OpenAPI
+│   └── package.json
 └── docs/
 ```
 
-Language is not fixed yet (Go or Node.js/TypeScript both fit Fabric well). Keep ISO 20022 handling behind one `iso20022/` module so XSD validation and message building are shared and testable.
+**Build and run**
+
+```bash
+./gradlew build              # generates the JAXB classes, compiles, runs all tests
+./gradlew :service:bootRun   # starts the service
+cd ui && npm ci && npm run dev   # React dev server, proxies /api to the service
+```
+
+**The contracts library.** `contracts/java` is a Gradle build of its own (group `com.nexuspay`, name `nexuspay-contracts`). The service uses it with `includeBuild("contracts/java")` in `settings.gradle.kts` and `implementation("com.nexuspay:nexuspay-contracts:0.1.0")`. It gives you:
+
+- generated classes per XSD, e.g. `com.nexuspay.contracts.iso.pacs008.inbound.Document`, read and written with `IsoXml.read` / `IsoXml.write` (both validate against the XSD);
+- `XsdValidator`: picks the XSD from the message namespace and direction (an invalid inbound message means HTTP 400);
+- `MessageIds`, `VerificationIds`, `Uetrs`, `NexusTime`: the 35-character IDs, UUID v4 and UTC millisecond timestamps;
+- `ExchangeRates`: exactly 8 decimals for `PreAgrdXchgRate`, and destination amount rounded half-up (EUR 98.50 × 1.37740000 = SGD 135.67);
+- `PaymentStatus`: the pacs.002 statuses and how Nexus forwards them (ACWP becomes ACCC; PDNG is not forwarded).
+
+The same library is copied into every participant repo. When the shared rules change, update all of them together, or later publish it once (for example to GitHub Packages) and depend on the published version.
 
 ## 11. Milestones
 
