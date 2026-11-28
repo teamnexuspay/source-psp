@@ -189,7 +189,8 @@ source-psp/
 ├── build.gradle.kts           # plugin versions and group; no code
 ├── gradle/libs.versions.toml  # one place for versions
 ├── gradlew, gradlew.bat, gradle/wrapper/
-├── compose.yaml               # PostgreSQL 18 (started by bootRun)
+├── compose.yaml               # local PostgreSQL 18 (started by bootRun)
+├── Dockerfile, .dockerignore  # container image of the service for the cloud
 ├── .gitignore, .gitattributes
 ├── contracts/                 # contract files only (no code)
 │   ├── xsd/                   # the 17 Nexus XSDs
@@ -213,6 +214,7 @@ source-psp/
 │   │   └── db/migration/V1__message_log.sql   # audit log of every ISO 20022 message
 │   └── src/test/java/...       # iso20022 tests over contracts/samples + full start with Testcontainers
 ├── ui/                        # React 19 + TypeScript + Vite
+│   ├── Dockerfile, nginx/     # container image: nginx serves the app, forwards /api
 │   ├── src/pages/             # setup, confirm, status
 │   ├── src/api/               # client generated from the service's OpenAPI
 │   └── package.json
@@ -227,6 +229,23 @@ source-psp/
 curl localhost:8081/api/nexus/messages   # the 17 Nexus profiles, proves the wiring
 cd ui && npm install && npm run dev   # React on http://localhost:5173, proxies /api to the service
 ```
+
+**Run in the cloud.** `compose.yaml` is for local work only. For the cloud, the `Dockerfile` builds the service (JDK 25 + Gradle) into a small JRE 25 image that runs as a non-root user; push it to your registry and deploy it on any container platform (Kubernetes, ECS, Azure Container Apps, Cloud Run, ...) with a managed PostgreSQL. The React app has its own image (`ui/Dockerfile`): nginx serves the built files and forwards `/api` to the service.
+
+```bash
+docker build -t source-psp .
+docker run -p 8081:8081 -e DB_URL=jdbc:postgresql://<host>:5432/source_psp \
+  -e DB_USERNAME=<user> -e DB_PASSWORD=<secret> source-psp
+docker build -t source-psp-ui ui
+docker run -p 8080:8080 -e API_URL=https://<source-psp service URL> source-psp-ui
+```
+
+| Setting | Environment variable | Default (local) |
+|---|---|---|
+| Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (password from a secret) | `compose.yaml` database on port 5433 |
+| HTTP port | `PORT` (set by platforms such as Cloud Run) | `8081` |
+| Health probes | liveness `/actuator/health/liveness`, readiness `/actuator/health/readiness` | on |
+| UI → service | `API_URL` on the UI container | `http://source-psp:8081` |
 
 **Contract files and code.** `contracts/` holds only the contract files. The code that uses them is the `iso20022` package inside the service; the build generates Java classes from `contracts/xsd` and copies the XSDs into the jar. The package gives you:
 
