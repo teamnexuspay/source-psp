@@ -1,8 +1,9 @@
 spring:
+  profiles:
+    default: local
   application:
     name: source-psp
-  # Local default matches compose.yaml (and `bootRun` supplies it through Docker Compose support).
-  # In the cloud set DB_URL, DB_USERNAME and DB_PASSWORD (the password from a secret).
+  # Production profile reads these connection values from environment variables.
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/source_psp}
     username: ${DB_USERNAME:nexuspay}

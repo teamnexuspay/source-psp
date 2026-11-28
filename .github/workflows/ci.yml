@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, test, and validate contracts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build and test service
+        run: ./gradlew --no-daemon --no-configuration-cache :service:build
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build UI
+        working-directory: ui
+        run: |
+          npm install
+          npm run build
+
+      - name: Smoke test local application URLs
+        env:
+          SPRING_PROFILES_ACTIVE: local
+          PORT: '8081'
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache :service:bootRun > /tmp/source-psp-app.log 2>&1 &
+          app_pid=$!
+          (cd ui && npm run dev -- --host 127.0.0.1 --port 5173 --strictPort) > /tmp/source-psp-ui.log 2>&1 &
+          ui_pid=$!
+
+          cleanup() {
+            kill "$ui_pid" "$app_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=false
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8081/actuator/health/readiness >/dev/null \
+              && curl --fail --silent http://127.0.0.1:5173/setup >/dev/null; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              cat /tmp/source-psp-app.log
+              exit 1
+            fi
+            if ! kill -0 "$ui_pid" 2>/dev/null; then
+              cat /tmp/source-psp-ui.log
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [ "$ready" != true ]; then
+            cat /tmp/source-psp-app.log
+            cat /tmp/source-psp-ui.log
+            exit 1
+          fi
+
+          for path in /setup /confirm /status; do
+            curl --fail --silent --show-error "http://127.0.0.1:5173$path" >/dev/null
+            echo "UI $path is reachable"
+          done
+          curl --fail --silent --show-error http://127.0.0.1:5173/api/nexus/messages >/dev/null
+          echo "UI API proxy is reachable"
+          curl --fail --silent --show-error http://127.0.0.1:8081/swagger-ui/index.html >/dev/null
+          echo "Swagger UI is reachable"
+          curl --fail --silent --show-error http://127.0.0.1:8081/v3/api-docs >/dev/null
+          echo "OpenAPI document is reachable"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install contract validator dependency
+        run: python -m pip install lxml
+
+      - name: Validate inbound contract samples
+        run: python contracts/tools/validate.py inbound contracts/samples/*_inbound.xml
+
+      - name: Validate outbound contract samples
+        run: python contracts/tools/validate.py outbound contracts/samples/*_outbound.xml

@@ -178,8 +178,8 @@ Java 25 back end and a **React** front end for the Sender. The stack is the same
 | Front end | **React 19 + TypeScript**, built with **Vite**; React Router for the setup → confirm → status screens, TanStack Query for API calls, and a TypeScript client generated from the service's OpenAPI file (`openapi-typescript`). |
 | API docs | springdoc-openapi: `/v3/api-docs`, which the React client is generated from. |
 | Data | PostgreSQL 18 with Flyway migrations. |
-| Tests | JUnit 5, Testcontainers (PostgreSQL), and contract tests that replay `contracts/samples`. |
-| Local run | Docker Compose (`compose.yaml`). |
+| Tests | JUnit 5 with in-memory H2, and contract tests that replay `contracts/samples`. |
+| Local run | Spring Boot `local` profile with in-memory H2; PostgreSQL Compose is optional. |
 
 **Layout**
 
@@ -212,7 +212,7 @@ source-psp/
 │   ├── src/main/resources/
 │   │   ├── application.yaml
 │   │   └── db/migration/V1__message_log.sql   # audit log of every ISO 20022 message
-│   └── src/test/java/...       # iso20022 tests over contracts/samples + full start with Testcontainers
+│   └── src/test/java/...       # application context and iso20022 tests over contracts/samples
 ├── ui/                        # React 19 + TypeScript + Vite
 │   ├── Dockerfile, nginx/     # container image: nginx serves the app, forwards /api
 │   ├── src/pages/             # setup, confirm, status
@@ -221,14 +221,62 @@ source-psp/
 └── docs/
 ```
 
-**Build and run**
+**Build and test locally**
+
+Requirements: Java 25, Node.js 22.22 or later, and Python 3.12 for contract validation.
 
 ```bash
-./gradlew build              # generates the classes from contracts/xsd, compiles, runs all tests (Docker needed)
-./gradlew :service:bootRun   # starts PostgreSQL (compose.yaml) and the service on http://localhost:8081
-curl localhost:8081/api/nexus/messages   # the 17 Nexus profiles, proves the wiring
-cd ui && npm install && npm run dev   # React on http://localhost:5173, proxies /api to the service
+# Build the service and run its JUnit tests. The local profile uses in-memory H2;
+# Docker and PostgreSQL are not required.
+./gradlew --no-daemon --no-configuration-cache :service:build
+
+# Build and type-check the React UI.
+cd ui
+npm install
+npm run typecheck
+npm run build
+cd ..
+
+# Validate the shared XML contract samples.
+python -m pip install lxml
+python contracts/tools/validate.py inbound contracts/samples/*_inbound.xml
+python contracts/tools/validate.py outbound contracts/samples/*_outbound.xml
 ```
+
+**Run the application locally**
+
+Start the backend and frontend in separate terminals from the repository root:
+
+```bash
+# Terminal 1: the local profile is the default; shown explicitly here.
+SPRING_PROFILES_ACTIVE=local ./gradlew --no-daemon --no-configuration-cache :service:bootRun
+```
+
+```bash
+# Terminal 2
+cd ui
+npm run dev -- --host 0.0.0.0
+```
+
+Open the UI at `http://localhost:5173/setup`. The UI proxies API requests to the backend on port `8081`. Swagger UI is at `http://localhost:8081/swagger-ui/index.html`; readiness is at `http://localhost:8081/actuator/health/readiness`.
+
+Check that the URLs respond while both servers are running:
+
+```bash
+curl --fail http://localhost:5173/setup
+curl --fail http://localhost:5173/confirm
+curl --fail http://localhost:5173/status
+curl --fail http://localhost:5173/api/nexus/messages
+curl --fail http://localhost:8081/swagger-ui/index.html
+curl --fail http://localhost:8081/v3/api-docs
+curl --fail http://localhost:8081/actuator/health/readiness
+```
+
+In Codespaces, forward ports `5173` and `8081` and open their forwarded URLs. The Swagger endpoint is a backend API browser; the React UI is served separately on port `5173`.
+
+Local startup uses the `local` profile by default, with in-memory H2 and no PostgreSQL connection; Flyway migrations are disabled in this profile. Use a non-local profile such as `prod` or `uat` with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` to connect to PostgreSQL; migrations remain enabled.
+
+**Security checks.** `.github/workflows/security.yml` runs CodeQL, reviews dependency changes, and scans the service with OWASP ZAP on pull requests, pushes to `main`, and weekly. Dependabot opens dependency-update PRs. The CI smoke test starts the backend and UI with the local profile and checks their routes and API proxy.
 
 **Run in the cloud.** `compose.yaml` is for local work only. For the cloud, the `Dockerfile` builds the service (JDK 25 + Gradle) into a small JRE 25 image that runs as a non-root user; push it to your registry and deploy it on any container platform (Kubernetes, ECS, Azure Container Apps, Cloud Run, ...) with a managed PostgreSQL. The React app has its own image (`ui/Dockerfile`): nginx serves the built files and forwards `/api` to the service.
 
@@ -242,7 +290,7 @@ docker run -p 8080:8080 -e API_URL=https://<source-psp service URL> source-psp-u
 
 | Setting | Environment variable | Default (local) |
 |---|---|---|
-| Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (password from a secret) | `compose.yaml` database on port 5433 |
+| Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (password from a secret) | In-memory H2 in the `local` profile |
 | HTTP port | `PORT` (set by platforms such as Cloud Run) | `8081` |
 | Health probes | liveness `/actuator/health/liveness`, readiness `/actuator/health/readiness` | on |
 | UI → service | `API_URL` on the UI container | `http://source-psp:8081` |
