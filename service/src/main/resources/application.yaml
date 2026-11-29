@@ -5,9 +5,9 @@ spring:
     name: source-psp
   # Production profile reads these connection values from environment variables.
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/source_psp}
-    username: ${DB_USERNAME:nexuspay}
-    password: ${DB_PASSWORD:nexuspay}
+    url: ${SPRING_DATASOURCE_URL:${DB_URL:jdbc:postgresql://localhost:5433/source_psp}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:nexuspay}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:nexuspay}}
   flyway:
     locations: classpath:db/migration
   threads:

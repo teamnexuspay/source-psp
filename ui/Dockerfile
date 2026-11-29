@@ -18,6 +18,6 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:alpine
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
-# Address of the source-psp service, e.g. http://source-psp:8081 or https://source-psp.example.com
-ENV API_URL=http://source-psp:8081
+# Address of the source-psp service, e.g. http://source-psp-backend:8080 or https://source-psp.example.com
+ENV API_URL=http://source-psp-backend:8080
 EXPOSE 8080
