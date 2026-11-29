@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer Cyan Glow Ring -->
+    <path
+        android:pathData="M54,54 m-36,0 a36,36 0 1,0 72,0 a36,36 0 1,0 -72,0"
+        android:strokeColor="#06B6D4"
+        android:strokeWidth="2" />
+
+    <!-- Rotated Orbit Ring 1 (Indigo) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-25">
+        <path
+            android:pathData="M54,54 m-34,0 a34,16 0 1,0 68,0 a34,16 0 1,0 -68,0"
+            android:strokeColor="#6366F1"
+            android:strokeWidth="1.8" />
+    </group>
+
+    <!-- Rotated Orbit Ring 2 (Emerald) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="35">
+        <path
+            android:pathData="M54,54 m-16,0 a16,34 0 1,0 32,0 a16,34 0 1,0 -32,0"
+            android:strokeColor="#10B981"
+            android:strokeWidth="1.8" />
+    </group>
+
+    <!-- Core Dark Circle -->
+    <path
+        android:pathData="M54,54 m-22,0 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0"
+        android:fillColor="#0F172A"
+        android:strokeColor="#06B6D4"
+        android:strokeWidth="2.5" />
+
+    <!-- Central Nexus 'N' Symbol -->
+    <path
+        android:pathData="M44,66 V42 L62,66 V42"
+        android:strokeColor="#06B6D4"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Emerald Node Badge Dot -->
+    <path
+        android:pathData="M65,42 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#10B981" />
+
+    <!-- Orbit Node Dots -->
+    <path
+        android:pathData="M78,28 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#38BDF8" />
+
+    <path
+        android:pathData="M30,80 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#10B981" />
+
+</vector>
