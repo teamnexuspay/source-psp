@@ -18,18 +18,16 @@ phases:
   build:
     commands:
       - echo Building backend image...
-      - docker build -t "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" -t "$ECR_REGISTRY/$BACKEND_REPO:latest" .
+      - docker build -t "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" .
       - echo Building UI image...
-      - docker build -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" -t "$ECR_REGISTRY/$UI_REPO:latest" ./ui
+      - docker build -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" ./ui
 
   post_build:
     commands:
       - echo Pushing backend image...
       - docker push "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG"
-      - docker push "$ECR_REGISTRY/$BACKEND_REPO:latest"
       - echo Pushing UI image...
       - docker push "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG"
-      - docker push "$ECR_REGISTRY/$UI_REPO:latest"
       - echo Writing image definitions...
       - printf '[{"name":"source-psp-backend","imageUri":"%s"},{"name":"source-psp-ui","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" > imagedefinitions.json
       - echo Updating Kubernetes manifests...
