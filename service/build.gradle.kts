@@ -51,7 +51,7 @@ dependencies {
     implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
     testImplementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
     developmentOnly(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
-    developmentOnly(libs.h2)
+    runtimeOnly(libs.h2)
 
     // ISO 20022 (iso20022 package): JAXB API and runtime; xjc only at build time.
     implementation(libs.jaxb.api)
