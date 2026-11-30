@@ -95,3 +95,5 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .opt { display: flex; align-items: center; gap: 12px; }
 .opt strong { display: block; }
 .opt small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+
+.demo-banner { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58a; color: #6b5200; font-size: .85rem; }
