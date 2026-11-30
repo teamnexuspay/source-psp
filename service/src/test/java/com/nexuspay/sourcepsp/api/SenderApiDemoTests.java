@@ -65,9 +65,13 @@ class SenderApiDemoTests {
 
     @Test
     void receiveModeDeliversAtLeastTheAmount() throws Exception {
+        // SGD 0.01 buys about INR 0.71, so the smallest SGD amount that covers INR 5000 can arrive as up
+        // to one SGD cent's worth more, never less.
         String q = quote("acc-2", "IN", "RECEIVE", "5000.00");
-        assertThat(new java.math.BigDecimal(JsonPath.<String>read(q, "$.chosen.receive.amount")))
-                .isBetween(new java.math.BigDecimal("5000.00"), new java.math.BigDecimal("5000.01"));
+        var receive = new java.math.BigDecimal(JsonPath.<String>read(q, "$.chosen.receive.amount"));
+        var oneSourceCent = new java.math.BigDecimal(JsonPath.<String>read(q, "$.chosen.rate")).movePointLeft(2);
+        assertThat(receive).isGreaterThanOrEqualTo(new java.math.BigDecimal("5000.00"));
+        assertThat(receive.subtract(new java.math.BigDecimal("5000.00"))).isLessThan(oneSourceCent);
     }
 
     @Test
