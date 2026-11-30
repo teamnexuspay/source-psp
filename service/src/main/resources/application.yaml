@@ -14,6 +14,13 @@ spring:
     virtual:
       enabled: true
 
+source-psp:
+  # PoC test mode (PoC guide): until sign-in exists, whether this sender's payments are tests.
+  test-mode: false
+  source-ips:
+    # Address of source-ips-operator; empty until the HTTP connector is built (the demo profile refuses one).
+    url: ""
+
 server:
   # PORT is set by platforms such as Cloud Run; 8081 otherwise.
   port: ${PORT:8081}

@@ -153,12 +153,20 @@ Each screen has a short *Behind the scenes* note explaining what happens on the 
 | `GET /api/countries` | NexusPay Countries API |
 | `GET /api/countries/{code}/address-types` | Address types and inputs API |
 | `GET /api/countries/{code}/requirements` | `requiredMessageElements` from the Countries API |
+| `GET /api/me` | `{demo, testMode}`: demo when the service runs the `demo` profile; testMode when this sender's payments are tests. The screens show a banner for either |
 | `POST /api/quotes` `{accountId, destinationCountry, amountType: SEND\|RECEIVE, amount}` | `GET /v1/quotes`; the service adds its own fee, sorts the offers by rate, picks the highest (tightest spread) and returns `{chosen, offers, referenceRate}` |
 | `POST /api/recipients/lookup` `{destinationCountry, addressTypeId, values}` | `acmt.023` → `acmt.024`: returns `{lookupId, status: VERIFIED, displayName}` or `{status: FAILED, reasonCode, reasonText}`. The real name stays in the service, for screening |
 | `POST /api/payments` `{accountId, quoteId, lookupId, details, reference, timeCritical, otp}` | MFA and fraud checks, quote expiry, available balance, debit, UETR, `pacs.008` to the Source IPS; returns the payment |
 | `GET /api/payments/{uetr}` | The payment's status from the `pacs.002`: `SUBMITTED`, `PENDING`, `ACCC`, `RJCT`, `BLCK`, with reason and refund |
 
-Errors use `{reasonCode, description}`; the screens show `description`. Until the service implements these, `npm run dev:mock` answers them in the browser (`ui/src/api/mock.ts`). The mock follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. The mock Sender has two accounts: `Everyday account` in Germany (EUR 2,450.00) and `SGD savings` in Singapore (SGD 3,800.00). Rates are crosses of mid rates per euro, so any pair works (SGD → INR, EUR → SGD, SGD → EUR, …). India takes a UPI ID, a mobile number or an account with IFSC, and asks for an RBI purpose code and the recipient's town. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
+Errors use `{reasonCode, description}`; the screens show `description`.
+
+**Where the answers come from.** The service implements every endpoint above (`api/SenderApiController`). What answers behind it depends on the profile:
+
+- **`demo` profile** (`SPRING_PROFILES_ACTIVE=demo`): `ipsclient/StubSourceIpsClient` answers every NexusPay call inside the service and `core/DemoSenderAccounts` holds two sample accounts in memory, so nothing leaves source-psp and no money moves. Test mode is on, every quote, lookup and payment carries `testMode: true`, and the service refuses to start together with the `prod` profile or with `source-psp.source-ips.url` set. Balances are in memory: run one replica.
+- **Any other profile:** source-ips-operator and core banking aren't connected yet, so these endpoints answer 503 `NOT_CONNECTED` at once (no waiting).
+
+Without the service at all, `npm run dev:mock` answers the same calls in the browser (`ui/src/api/mock.ts`). Both use the same sample data, which follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. The mock Sender has two accounts: `Everyday account` in Germany (EUR 2,450.00) and `SGD savings` in Singapore (SGD 3,800.00). Rates are crosses of mid rates per euro, so any pair works (SGD → INR, EUR → SGD, SGD → EUR, …). India takes a UPI ID, a mobile number or an account with IFSC, and asks for an RBI purpose code and the recipient's town. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
 
 ## 7. Data it owns
 
