@@ -6,9 +6,13 @@ env:
     ECR_REGISTRY: 135002446852.dkr.ecr.ap-southeast-2.amazonaws.com
     BACKEND_REPO: nexuspay/source-psp-backend
     UI_REPO: nexuspay/source-psp-ui
-    # "1" builds the UI as a demo on sample data that never calls /api (the service's /api
-    # endpoints are not built yet). Set it to "" once they are, or override it in the CodeBuild project.
-    VITE_MOCK: "1"
+    # Set both per CodeBuild project (environment variables override these defaults):
+    #   DEPLOY_ENV  dev | uat | prod  - where this build is deployed
+    #   UI_MODE     live | demo       - demo builds the UI on sample data in the browser; it never
+    #                                   calls /api and no money moves (see ui/src/api/mock.ts)
+    # A demo UI is only allowed in dev, and its image is tagged <commit>-demo.
+    DEPLOY_ENV: "dev"
+    UI_MODE: "live"
 
 phases:
   pre_build:
@@ -17,25 +21,36 @@ phases:
       - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
       - export COMMIT_HASH="$(echo "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c1-7)"
       - export IMAGE_TAG="${COMMIT_HASH:-latest}"
+      - |
+        case "$UI_MODE" in
+          live) export VITE_MOCK="" UI_TAG="$IMAGE_TAG" ;;
+          demo) export VITE_MOCK="1" UI_TAG="$IMAGE_TAG-demo" ;;
+          *) echo "UI_MODE must be live or demo, got '$UI_MODE'"; exit 1 ;;
+        esac
+      - |
+        if [ "$UI_MODE" = "demo" ] && [ "$DEPLOY_ENV" != "dev" ]; then
+          echo "Refusing to build a demo UI for DEPLOY_ENV=$DEPLOY_ENV: demo mode is for dev only"; exit 1
+        fi
+      - echo "Deploying to $DEPLOY_ENV with a $UI_MODE UI ($UI_TAG)"
 
   build:
     commands:
       - echo Building backend image...
       - docker build -t "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" .
       - echo Building UI image...
-      - docker build --build-arg VITE_MOCK="$VITE_MOCK" -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" ./ui
+      - docker build --build-arg VITE_MOCK="$VITE_MOCK" -t "$ECR_REGISTRY/$UI_REPO:$UI_TAG" ./ui
 
   post_build:
     commands:
       - echo Pushing backend image...
       - docker push "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG"
       - echo Pushing UI image...
-      - docker push "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG"
+      - docker push "$ECR_REGISTRY/$UI_REPO:$UI_TAG"
       - echo Writing image definitions...
-      - printf '[{"name":"source-psp-backend","imageUri":"%s"},{"name":"source-psp-ui","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" > imagedefinitions.json
+      - printf '[{"name":"source-psp-backend","imageUri":"%s"},{"name":"source-psp-ui","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" "$ECR_REGISTRY/$UI_REPO:$UI_TAG" > imagedefinitions.json
       - echo Updating Kubernetes manifests...
       - sed -i "s|BACKEND_IMAGE|$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG|g" k8s/source-psp/deployment.yaml
-      - sed -i "s|UI_IMAGE|$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG|g" k8s/source-psp/ui-deployment.yaml
+      - sed -i "s|UI_IMAGE|$ECR_REGISTRY/$UI_REPO:$UI_TAG|g" k8s/source-psp/ui-deployment.yaml
 
 artifacts:
   files:
