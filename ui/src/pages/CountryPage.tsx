@@ -40,8 +40,9 @@ export default function CountryPage() {
 
   return (
     <Screen step={0} title="Where are you sending money?">
-      <ErrorNote error={accounts.error ?? countries.error} />
-      {(accounts.isPending || countries.isPending) && <p className="muted">Loading…</p>}
+      <ErrorNote error={accounts.error ?? countries.error}
+        onRetry={() => { void accounts.refetch(); void countries.refetch() }} />
+      {(accounts.isFetching || countries.isFetching) && !(accounts.data && countries.data) && <p className="muted">Loading…</p>}
       {list.length === 1 && account && <AccountCard account={account} />}
       {list.length > 1 && (
         <Dropdown label="From" items={list} value={account} keyOf={(a) => a.id} onChange={pickAccount}

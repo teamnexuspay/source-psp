@@ -42,7 +42,12 @@ export function Behind({ children }: { children: ReactNode }) {
   )
 }
 
-export function ErrorNote({ error }: { error: unknown }) {
+export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null
-  return <p className="error" role="alert">{error instanceof Error ? error.message : String(error)}</p>
+  return (
+    <p className="error" role="alert">
+      {error instanceof Error ? error.message : String(error)}
+      {onRetry && <> <button type="button" className="link" onClick={onRetry}>Retry</button></>}
+    </p>
+  )
 }

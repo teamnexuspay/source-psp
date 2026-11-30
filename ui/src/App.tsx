@@ -9,6 +9,7 @@ import ConfirmRecipientPage from './pages/ConfirmRecipientPage'
 import DetailsPage from './pages/DetailsPage'
 import ReviewPage from './pages/ReviewPage'
 import PaymentPage from './pages/PaymentPage'
+import { isMock } from './api/client'
 
 // The Sender's journey from the NexusPay overview (section 5, screens 01–09), in the Source PSP's
 // own app: there is no NexusPay app.
@@ -20,6 +21,9 @@ export default function App() {
           <h1>Send money abroad</h1>
           <span className="via">via NexusPay</span>
         </header>
+        {isMock && (
+          <p className="demo-banner" role="note">Demo: sample accounts, rates and recipients. Nothing is sent and no money moves.</p>
+        )}
         <main>
           <Routes>
             <Route path="/" element={<Navigate to="/send/country" replace />} />
