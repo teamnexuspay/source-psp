@@ -133,7 +133,7 @@ public class SetupService {
             dstInterbank = times(srcInterbank, rate);
         } else {
             // The smallest source amount whose converted value covers the amount plus the destination fee,
-            // so the recipient gets exactly that amount or at most one minor unit more.
+            // so the recipient gets at least that amount, and less than one source minor unit's worth more.
             long wanted = amount + destFee;
             srcInterbank = BigDecimal.valueOf(wanted).divide(rate, 0, RoundingMode.CEILING).longValueExact();
             while (times(srcInterbank, rate) < wanted) {
