@@ -6,7 +6,9 @@ metadata:
   labels:
     app: source-psp-backend
 spec:
-  replicas: 2
+  # One replica while it runs the demo profile: demo balances and payments are held in memory,
+  # so a second pod would answer with different data.
+  replicas: 1
   selector:
     matchLabels:
       app: source-psp-backend
@@ -25,8 +27,11 @@ spec:
           env:
             - name: PORT
               value: "8080"
+            # demo: the real source-psp code answers the screens' /api calls with sample data and
+            # nothing leaves the service (README 6.1). Change to prod once source-ips-operator and core
+            # banking are connected; the service refuses to start with demo and prod together.
             - name: SPRING_PROFILES_ACTIVE
-              value: prod
+              value: demo
             - name: SPRING_DATASOURCE_URL
               valueFrom:
                 secretKeyRef:
