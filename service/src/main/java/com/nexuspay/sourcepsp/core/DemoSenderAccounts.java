@@ -37,6 +37,13 @@ public class DemoSenderAccounts implements SenderAccounts {
     }
 
     @Override
+    public Holder holder(String id) {
+        return get(id).country().equals("DE")
+                ? new Holder("Anna Schmidt", "Berlin", "DE89370400440532013000")
+                : new Holder("Anna Schmidt", "Singapore", "4521004521");
+    }
+
+    @Override
     public synchronized void debit(String id, long minor) {
         long now = balances.getOrDefault(get(id).id(), 0L);
         if (minor > now) {

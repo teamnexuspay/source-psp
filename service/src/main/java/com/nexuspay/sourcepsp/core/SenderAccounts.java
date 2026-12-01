@@ -4,7 +4,8 @@ import java.util.List;
 
 /**
  * The signed-in sender's own accounts at this PSP. In the demo profile they are sample accounts held
- * in memory ({@link DemoSenderAccounts}); otherwise core banking would answer, which isn't connected yet.
+ * in memory ({@link DemoSenderAccounts}); connected to source-ips-operator, the simulated core banking in PostgreSQL
+ * ({@link SimulatedCoreBanking}); otherwise none ({@link CoreBankingNotConnected}).
  */
 public interface SenderAccounts {
 
@@ -12,7 +13,13 @@ public interface SenderAccounts {
     record Account(String id, String name, String maskedNumber, String country, String countryName,
                    String currency, Money available) { }
 
+    /** The account holder as a pacs.008 names the debtor: name, town and the account number (IBAN or other). */
+    record Holder(String name, String town, String accountNumber) { }
+
     List<Account> list();
+
+    /** The holder of the account, for the payment message. */
+    Holder holder(String id);
 
     /** The account, or a 404. */
     Account get(String id);

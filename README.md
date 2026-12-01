@@ -161,7 +161,8 @@ Errors use `{reasonCode, description}`; the screens show `description`. In mock 
 **Where the answers come from.** The service implements every endpoint above (`api/SenderApiController`). What answers behind it depends on the profile:
 
 - **`demo` profile** (`SPRING_PROFILES_ACTIVE=demo`): `ipsclient/StubSourceIpsClient` answers every NexusPay call inside the service and `core/DemoSenderAccounts` holds two sample accounts in memory, so nothing leaves source-psp and no money moves. Test mode is on, every quote, lookup and payment carries `testMode: true`, and the service refuses to start together with the `prod` profile or with `source-psp.source-ips.url` set. Balances are in memory: run one replica.
-- **Any other profile:** source-ips-operator and core banking aren't connected yet, so these endpoints answer 503 `NOT_CONNECTED` at once (no waiting).
+- **Connected** (any profile but `demo`, with `SOURCE_IPS_URL` / `source-psp.source-ips.url` set to source-ips-operator): the real flow through NexusPay. `connected/HttpSourceIpsClient` relays the setup calls (countries, address types, quotes for the exact amount), sends `acmt.023` with `Prefer: wait=10` (or waits up to 5 s more for the delivered `acmt.024`), and builds and sends the `pacs.008` with the quote's ID, rate, agents, FXP accounts and both fees, every message checked against its Nexus XSD first. NexusPay's answers arrive at `POST /iso20022/pacs002`, `/acmt024` and `/admi002`: ACCC completes the payment, RJCT/BLCK or an admi.002 refunds the sender once. If source-ips-operator can't be reached or answers 5xx, the payment stays debited (never cancelled on doubt) and `connected/FollowUp` sends it again with the same Message ID; with no answer after 60 s it asks with `pacs.028` (at most 5 times). Accounts (simulated core banking, seeded with the same two sample accounts), payments and the message journal live in PostgreSQL (`V2__connected.sql`). A configured list of blocked names stands in for sanctions screening (`source-psp.screening.blocked-names`, RR04).
+- **Any other profile without that URL:** the endpoints answer 503 `NOT_CONNECTED` at once (no waiting).
 
 **Use live APIs** needs the service running; for the sample data through the real service, run it with the `demo` profile. Without the service at all, `npm run dev:mock` answers the same calls in the browser (`ui/src/api/mock.ts`). Both use the same sample data, which follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. The mock Sender has two accounts: `Everyday account` in Germany (EUR 2,450.00) and `SGD savings` in Singapore (SGD 3,800.00). Rates are crosses of mid rates per euro, so any pair works (SGD → INR, EUR → SGD, SGD → EUR, …). India takes a UPI ID, a mobile number or an account with IFSC, and asks for an RBI purpose code and the recipient's town. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
 
@@ -359,8 +360,8 @@ The `contracts/` folder and the `iso20022` package are the same in every partici
 1. Sender API and simulated accounts.
 2. Payment setup flow with mocked Source IPS.
 3. acmt.023/acmt.024 and quote selection.
-4. pacs.008 submission and pacs.002 handling end to end against `source-ips-operator`.
-5. Exceptions: reject, timeout, pacs.028, recall.
+4. ✅ pacs.008 submission and pacs.002 handling against `source-ips-operator` (connected mode).
+5. ✅ Exceptions: reject and refund, admi.002, uncertain submission resent, pacs.028 on timeout. Not in the prototype: returns and recalls (they need a return path in source-ips-operator and NexusPay).
 
 ## 12. Acceptance criteria (definition of done)
 

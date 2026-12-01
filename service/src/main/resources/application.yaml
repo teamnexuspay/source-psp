@@ -15,11 +15,26 @@ spring:
       enabled: true
 
 source-psp:
-  # PoC test mode (PoC guide): until sign-in exists, whether this sender's payments are tests.
+  # Test mode for this sender (PoC guide); the demo profile turns it on.
   test-mode: false
+  # This PSP, its IPS operator and the clearing system, as they appear in the messages it builds.
+  bic: SRCPDEFFXXX
+  name: Source PSP AG
+  ipso-bic: SIPSDEFFXXX
+  clearing-system: TIP
+  # source-ips-operator. Set it (e.g. http://source-ips-operator-backend.source-ips-operator:8082) to connect:
+  # accounts and payments then live in PostgreSQL and NexusPay's answers arrive at /iso20022/*.
+  # Empty: the API answers 503 NOT_CONNECTED. The demo profile refuses one.
   source-ips:
-    # Address of source-ips-operator; empty until the HTTP connector is built (the demo profile refuses one).
-    url: ""
+    url: ${SOURCE_IPS_URL:}
+    timeout: 15s
+  # Payments with no final status: sent again if unsure, then pacs.028 every minute, at most 5 times.
+  follow-up:
+    after: 60s
+    max-status-requests: 5
+  # Prototype screening: payments to a recipient whose name contains one of these (comma separated) are stopped (RR04).
+  screening:
+    blocked-names: ""
 
 server:
   # PORT is set by platforms such as Cloud Run; 8081 otherwise.

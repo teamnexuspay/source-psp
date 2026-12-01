@@ -7,7 +7,9 @@ import com.nexuspay.sourcepsp.core.SenderAccounts;
 import com.nexuspay.sourcepsp.core.TestMode;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.Country;
-import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.FxRate;
+import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.LookupResult;
+import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.NexusQuote;
+import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.QuoteQuery;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -47,11 +49,15 @@ public class SetupService {
     public record LookupResponse(String lookupId, String status, String displayName, String bankName,
                                  String reasonCode, String reasonText, boolean testMode) { }
 
-    /** What a payment needs from an earlier quote. */
-    public record Quote(Offer offer, String accountId, String country, boolean testMode) { }
+    /** What a payment needs from an earlier quote: the offer shown and NexusPay's quote behind it. */
+    public record Quote(Offer offer, String accountId, String country, boolean testMode, NexusQuote nexus) { }
 
-    /** What a payment needs from an earlier lookup. */
-    public record Lookup(String displayName, String country, boolean testMode) { }
+    /** What a payment needs from an earlier lookup: what the sender saw and the creditor details behind it. */
+    public record Lookup(String displayName, String country, boolean testMode, LookupResult result) {
+        public Lookup(String displayName, String country, boolean testMode) {
+            this(displayName, country, testMode, null);
+        }
+    }
 
     private final SourceIpsClient ips;
     private final SenderAccounts accounts;
@@ -77,13 +83,20 @@ public class SetupService {
         if (amount <= 0) {
             throw new ApiException(400, "INVALID_AMOUNT", "Enter an amount above zero");
         }
-        long destFee = ips.destinationFeeMinor(country.currency());
-        List<FxRate> rates = ips.rates(account.currency(), country.currency());
-        if (rates.isEmpty()) {
+        // NexusPay quotes the interbank amount: what is sent less this PSP's fee, or exactly what the recipient gets.
+        long quoted = receive ? amount : amount - SOURCE_FEE;
+        if (quoted <= 0) {
+            throw new ApiException(400, "AMOUNT_TOO_SMALL", "The amount is too small to cover the fees");
+        }
+        List<NexusQuote> nexusQuotes = ips.quotes(new QuoteQuery(account.country(), account.currency(), country.code(),
+                country.currency(), receive, quoted));
+        if (nexusQuotes.isEmpty()) {
             throw new ApiException(404, "NO_QUOTES", "No FX provider quotes this currency pair right now");
         }
-        List<Offer> offers = rates.stream()
-                .map(r -> offer(r, receive, amount, destFee, account.currency(), country.currency()))
+        Map<String, NexusQuote> byId = new java.util.HashMap<>();
+        nexusQuotes.forEach(q -> byId.put(q.quoteId(), q));
+        List<Offer> offers = nexusQuotes.stream()
+                .map(q -> offer(q, account.currency(), country.currency()))
                 .sorted(Comparator.comparing((Offer o) -> new BigDecimal(o.rate())).reversed())
                 .toList();
         Offer best = offers.getFirst();
@@ -91,8 +104,10 @@ public class SetupService {
             throw new ApiException(400, "AM02", "Above the " + country.name() + " limit of " + country.currency() + " " + country.maxAmount());
         }
         boolean test = TestMode.isOn();
-        offers.forEach(o -> quotes.put(o.quoteId(), new Quote(o, account.id(), country.code(), test)));
-        return new QuoteResponse(best, offers, rates.getFirst().mid().toPlainString(), test);
+        offers.forEach(o -> quotes.put(o.quoteId(), new Quote(o, account.id(), country.code(), test, byId.get(o.quoteId()))));
+        NexusQuote first = nexusQuotes.getFirst();
+        String reference = (first.mid() != null ? first.mid() : new BigDecimal(best.rate())).toPlainString();
+        return new QuoteResponse(best, offers, reference, test);
     }
 
     public LookupResponse lookup(LookupRequest req) {
@@ -102,7 +117,7 @@ public class SetupService {
         if (!r.verified()) {
             return new LookupResponse(id, "FAILED", null, null, r.reasonCode(), r.reasonText(), test);
         }
-        lookups.put(id, new Lookup(r.displayName(), req.destinationCountry(), test));
+        lookups.put(id, new Lookup(r.displayName(), req.destinationCountry(), test, r));
         return new LookupResponse(id, "VERIFIED", r.displayName(), r.bankName(), null, null, test);
     }
 
@@ -124,39 +139,24 @@ public class SetupService {
         return l;
     }
 
-    private static Offer offer(FxRate fx, boolean receiveMode, long amount, long destFee, String src, String dst) {
-        BigDecimal rate = fx.rate();
-        long srcInterbank;
-        long dstInterbank;
-        if (!receiveMode) {
-            srcInterbank = amount - SOURCE_FEE;
-            dstInterbank = times(srcInterbank, rate);
-        } else {
-            // The smallest source amount whose converted value covers the amount plus the destination fee,
-            // so the recipient gets at least that amount, and less than one source minor unit's worth more.
-            long wanted = amount + destFee;
-            srcInterbank = BigDecimal.valueOf(wanted).divide(rate, 0, RoundingMode.CEILING).longValueExact();
-            while (times(srcInterbank, rate) < wanted) {
-                srcInterbank++;
-            }
-            dstInterbank = times(srcInterbank, rate);
-        }
-        long receive = dstInterbank - destFee;
-        long send = srcInterbank + SOURCE_FEE;
-        if (srcInterbank <= 0 || receive <= 0) {
+    /** The sender's view of a NexusPay quote: this PSP's fee on top, the destination fee and the exact credit. */
+    private static Offer offer(NexusQuote q, String src, String dst) {
+        BigDecimal rate = q.rate();
+        long send = q.sourceInterbankMinor() + SOURCE_FEE;
+        long receive = q.creditMinor();
+        if (q.sourceInterbankMinor() <= 0 || receive <= 0) {
             throw new ApiException(400, "AMOUNT_TOO_SMALL", "The amount is too small to cover the fees");
         }
+        long destFee = q.destinationFeeMinor();
         long destFeeInSource = BigDecimal.valueOf(destFee).divide(rate, 0, RoundingMode.HALF_UP).longValueExact();
-        int spread = fx.mid().subtract(rate).divide(fx.mid(), 6, RoundingMode.HALF_UP)
+        Integer spread = q.mid() == null ? null : q.mid().subtract(rate).divide(q.mid(), 6, RoundingMode.HALF_UP)
                 .movePointRight(4).setScale(0, RoundingMode.HALF_UP).intValueExact();
-        return new Offer(UUID.randomUUID().toString(), fx.fxpName(), rate.setScale(8, RoundingMode.HALF_UP).toPlainString(), spread,
+        Instant expires = q.expiresAt() != null ? q.expiresAt() : Instant.now().plusSeconds(QUOTE_SECONDS);
+        return new Offer(q.quoteId(), q.fxpName(), rate.setScale(8, RoundingMode.HALF_UP).toPlainString(), spread,
                 Money.ofMinor(send, src), Money.ofMinor(SOURCE_FEE, src), Money.ofMinor(destFee, dst),
                 Money.ofMinor(SOURCE_FEE + destFeeInSource, src),
                 BigDecimal.valueOf(receive).divide(BigDecimal.valueOf(send), 4, RoundingMode.HALF_UP).toPlainString(),
-                Money.ofMinor(receive, dst), Instant.now().plusSeconds(QUOTE_SECONDS).toString());
+                Money.ofMinor(receive, dst), expires.toString());
     }
 
-    private static long times(long minor, BigDecimal rate) {
-        return BigDecimal.valueOf(minor).multiply(rate).setScale(0, RoundingMode.HALF_UP).longValueExact();
-    }
 }

@@ -1,12 +1,14 @@
 package com.nexuspay.sourcepsp.core;
 
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-/** Outside the demo profile: core banking isn't connected yet, so account calls answer 503. */
+/** Outside the demo profile with no source-ips-operator configured: account calls answer 503. */
 @Component
 @Profile("!demo")
+@ConditionalOnExpression("'${source-psp.source-ips.url:}' == ''")
 public class CoreBankingNotConnected implements SenderAccounts {
 
     private static ApiException notConnected() {
@@ -21,6 +23,11 @@ public class CoreBankingNotConnected implements SenderAccounts {
 
     @Override
     public Account get(String id) {
+        throw notConnected();
+    }
+
+    @Override
+    public Holder holder(String id) {
         throw notConnected();
     }
 
