@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { Flag } from '../components/Flag'
 import { Behind, Screen } from '../components/ui'
 import { useDraft } from '../state/draft'
 
@@ -13,24 +12,27 @@ export default function ConfirmRecipientPage() {
   const nav = useNavigate()
   const country = draft.country
   const { data: reqs } = useQuery({ queryKey: ['requirements', country?.code], queryFn: () => api.requirements(country!.code), enabled: !!country })
-  if (!country || !draft.recipient) return <Navigate to="/send/recipient/details" replace />
-  const shown = Object.entries(draft.values ?? {}).filter(([k]) => k !== 'addressTypeCode').map(([, v]) => v).join(' · ')
+  if (!country || !draft.recipient || !draft.addressType) return <Navigate to="/send/recipient" replace />
+  const values = draft.values ?? {}
+  const shown = draft.addressType.inputs.filter((i) => i.type !== 'hidden' && values[i.name])
 
   return (
-    <Screen step={4} title="Is this who you want to pay?">
+    <Screen title="Confirm recipient" sub="Is this the recipient you're expecting?">
       <div className="payee">
-        <div className="avatar" aria-hidden>{draft.recipient.displayName.charAt(0)}</div>
-        <div>
-          <strong className="name">{draft.recipient.displayName}</strong>
-          <small><Flag code={country.code} /> {shown}{draft.recipient.bankName ? ` · ${draft.recipient.bankName}` : ''}</small>
-        </div>
+        <strong className="name">{draft.recipient.displayName}</strong>
+        {shown.map((i) => <small key={i.name}>{draft.addressType!.label}{shown.length > 1 ? ` (${i.label})` : ''}: {values[i.name]}</small>)}
+        {draft.recipient.bankName && <small>{draft.recipient.bankName}</small>}
       </div>
-      <p className="muted">Only continue if you recognise this name. If you don't, cancel: money sent to the wrong person may not come back.</p>
-      <div className="actions">
-        <button className="secondary" onClick={() => { update({ recipient: undefined }); nav('/send/recipient/details') }}>No, cancel</button>
-        <button disabled={!reqs} onClick={() => nav(reqs && reqs.length > 0 ? '/send/details' : '/send/review')}>Yes, that's them</button>
+      <div className="actions stack">
+        <button className="primary" disabled={!reqs} onClick={() => nav(reqs && reqs.length > 0 ? '/send/details' : '/send/review')}>
+          Yes, continue payment
+        </button>
+        <button className="link" onClick={() => { update({ recipient: undefined }); nav('/send/recipient') }}>No - cancel this payment</button>
       </div>
-      <Behind>The name is masked by the Recipient's side; your bank never changes it.</Behind>
+      <Behind>
+        Showing the name is a mandatory fraud control: only continue if you recognise it, because money sent to the wrong person
+        may not come back. The name is masked by the recipient's side; your bank never changes it.
+      </Behind>
     </Screen>
   )
 }
