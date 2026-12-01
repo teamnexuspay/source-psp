@@ -2,14 +2,12 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { AccountCard } from '../components/AccountCard'
-import { Flag } from '../components/Flag'
-import { Amount, Behind, ErrorNote, Screen } from '../components/ui'
+import { Amount, Behind, ErrorNote, Info, Screen, fmtLeft, useCountdown } from '../components/ui'
 import { useDraft } from '../state/draft'
-import { fmtLeft, useCountdown } from './QuotePage'
 
-// 07 Review and send. Everything the Sender agrees to on one screen; "Send payment" asks for the
-// one-time code (multi-factor authentication), then the PSP runs its fraud checks, debits the
+// 07 Review and send, laid out as the mock app's "Review transfer": what is sent, to whom, the
+// fees deducted, the rate, and exactly what arrives with no extra charges. "Send Payment" asks for
+// the one-time code (multi-factor authentication); then the PSP runs its fraud checks, debits the
 // Sender and sends the pacs.008 to the Source IPS, marked time-critical or not.
 export default function ReviewPage() {
   const { draft, update } = useDraft()
@@ -28,17 +26,22 @@ export default function ReviewPage() {
   if (!account || !country || !offer || !recipient) return <Navigate to="/send/country" replace />
   const expired = left <= 0
   const short = Number(offer.send.amount) > Number(account.available.amount)
+  const proxy = Object.entries(draft.values ?? {}).filter(([k]) => k !== 'addressTypeCode').map(([, v]) => v).join(' · ')
 
   return (
-    <Screen step={5} title="Review and send">
-      <AccountCard account={account} />
-      <dl className="summary">
-        <dt>To</dt><dd><Flag code={country.code} /> <strong>{recipient.displayName}</strong> in {country.name}</dd>
-        <dt>You send</dt><dd><Amount m={offer.send} /></dd>
-        <dt>Total fees</dt><dd><Amount m={offer.totalFeesInSourceCurrency} />, deducted from the amount you send</dd>
-        <dt>Exchange rate</dt><dd>{offer.send.currency} 1 = {offer.receive.currency} {Number(offer.rate).toFixed(4)}</dd>
-        <dt>They receive exactly</dt><dd className="highlight"><Amount m={offer.receive} strong />, with no extra charges</dd>
-      </dl>
+    <Screen title="Review transfer">
+      <div className="review">
+        <div className="row"><span>You're sending:</span><Amount m={offer.send} strong /></div>
+        <div className="row"><span>To:</span><span className="right"><strong>{recipient.displayName}</strong><small>{proxy}</small></span></div>
+        <hr />
+        <div className="row"><span>Total fees:</span><Amount m={offer.totalFeesInSourceCurrency} strong /></div>
+        <Info>These will be deducted from the <Amount m={offer.send} /> taken from your account</Info>
+        <div className="row small"><span>Converted at exchange rate</span><span>{offer.send.currency} 1 = {offer.receive.currency} {offer.effectiveRate}</span></div>
+        <hr />
+        <div className="row big"><span>They'll receive exactly:</span><Amount m={offer.receive} strong /></div>
+        <Info>They'll see this amount credited to their account, with no extra charges.</Info>
+      </div>
+      <p className="from">From {account.name} ({account.maskedNumber}) · available <Amount m={account.available} /></p>
       <label className="field">
         <span>Message for the recipient (optional)</span>
         <input maxLength={140} value={reference} onChange={(e) => { setReference(e.target.value); update({ reference: e.target.value }) }} />
@@ -50,10 +53,10 @@ export default function ReviewPage() {
         </label>
       )}
       {short && <p className="error" role="alert">There isn't enough money in {account.name} for this payment.</p>}
-      <p className={expired || left <= 60 ? 'warn' : 'muted'}>
-        {expired ? 'The rate has expired: get a new one before sending.' : `Rate held for ${fmtLeft(left)}.`}
-      </p>
-      {askOtp && !expired && (
+      {(expired || left <= 60) && (
+        <p className="warn">{expired ? 'The rate has expired: get a new one before sending.' : `Rate held for ${fmtLeft(left)}.`}</p>
+      )}
+      {askOtp && !expired ? (
         <form className="otp" onSubmit={(e) => { e.preventDefault(); send.mutate() }}>
           <label className="field">
             <span>Enter the 6-digit code we sent to your phone</span>
@@ -61,18 +64,18 @@ export default function ReviewPage() {
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} />
           </label>
           <ErrorNote error={send.error} />
-          <div className="actions">
-            <button type="button" className="secondary" onClick={() => setAskOtp(false)}>Cancel</button>
-            <button type="submit" disabled={otp.length !== 6 || send.isPending}>{send.isPending ? 'Sending…' : 'Confirm and send'}</button>
+          <div className="actions stack">
+            <button type="submit" className="primary" disabled={otp.length !== 6 || send.isPending}>{send.isPending ? 'Sending…' : 'Confirm and send'}</button>
+            <button type="button" className="link" onClick={() => setAskOtp(false)}>Cancel</button>
           </div>
         </form>
-      )}
-      {!askOtp && (
-        <div className="actions">
-          <button className="secondary" onClick={() => nav(expired ? '/send/quote' : '/send/recipient/confirm')}>{expired ? 'Get a new rate' : 'Back'}</button>
-          <button disabled={expired || short} onClick={() => setAskOtp(true)}>Send payment</button>
+      ) : (
+        <div className="actions stack">
+          <button className="primary" disabled={expired || short} onClick={() => setAskOtp(true)}>Send Payment</button>
+          <button className="link" onClick={() => nav(expired ? '/send/country' : '/send/recipient/confirm')}>{expired ? 'Get a new rate' : 'Back'}</button>
         </div>
       )}
+      {timeCritical && <Info>We'll send your payment immediately. It should normally arrive within 60 seconds.</Info>}
       <Behind>
         After you confirm, your bank checks the payment for fraud, takes the money from your account and sends an ISO 20022
         pacs.008 to the domestic payment system, which passes it to NexusPay.
