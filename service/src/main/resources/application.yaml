@@ -41,3 +41,8 @@ management:
 springdoc:
   api-docs:
     path: /v3/api-docs
+  swagger-ui:
+    # Endpoints in the journey's order (the tags are numbered), opened with "Try it out" ready.
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    display-request-duration: true
