@@ -97,7 +97,7 @@ class SenderApiNotConnectedTests {
                 .content("{\"destinationCountry\":\"SG\",\"addressTypeId\":\"SGMBNO\",\"values\":{\"proxy\":\"+65 8123 4567\"}}"))
                 .andReturn().getResponse().getContentAsString();
         String pay = "{\"accountId\":\"acc-1\",\"quoteId\":\"" + JsonPath.read(q, "$.chosen.quoteId") + "\",\"lookupId\":\""
-                + JsonPath.read(l, "$.lookupId") + "\",\"details\":{},\"otp\":\"123456\"}";
+                + JsonPath.read(l, "$.lookupId") + "\",\"details\":{},\"timeCritical\":false,\"otp\":\"123456\"}";
         mvc.perform(post("/api/payments").cookie(mock).contentType(MediaType.APPLICATION_JSON).content(pay)).andExpect(status().isOk());
         String mockBal = JsonPath.read(mvc.perform(get("/api/accounts").cookie(mock)).andReturn().getResponse().getContentAsString(), "$[0].available.amount");
         String demoBal = JsonPath.read(mvc.perform(get("/api/accounts").cookie(demo)).andReturn().getResponse().getContentAsString(), "$[0].available.amount");

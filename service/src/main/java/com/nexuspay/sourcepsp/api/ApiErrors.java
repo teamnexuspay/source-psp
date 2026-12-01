@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Turns errors into the {@code {reasonCode, description}} body the screens show. */
-@RestControllerAdvice(assignableTypes = SenderApiController.class)
+@RestControllerAdvice(assignableTypes = {SenderApiController.class, SessionController.class, com.nexuspay.sourcepsp.connected.IpsDeliveriesController.class})
 public class ApiErrors {
 
     /** The error body; the screens show {@code description}. */
