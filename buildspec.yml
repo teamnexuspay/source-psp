@@ -6,6 +6,9 @@ env:
     ECR_REGISTRY: 135002446852.dkr.ecr.ap-southeast-2.amazonaws.com
     BACKEND_REPO: nexuspay/source-psp-backend
     UI_REPO: nexuspay/source-psp-ui
+    # "1" builds the UI as a demo on sample data that never calls /api (the service's /api
+    # endpoints are not built yet). Set it to "" once they are, or override it in the CodeBuild project.
+    VITE_MOCK: "1"
 
 phases:
   pre_build:
@@ -20,7 +23,7 @@ phases:
       - echo Building backend image...
       - docker build -t "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" .
       - echo Building UI image...
-      - docker build -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" ./ui
+      - docker build --build-arg VITE_MOCK="$VITE_MOCK" -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" ./ui
 
   post_build:
     commands:

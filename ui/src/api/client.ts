@@ -8,12 +8,28 @@ import { mockApi } from './mock'
 // (`npm run dev:mock`) the same calls are answered in the browser by api/mock.ts, so the screens
 // work before the service does.
 
+// A request that gets no answer in this time fails, so a screen shows an error and a Retry button
+// instead of "Loading…" for as long as the load balancer keeps the connection open (60 s or more).
+const TIMEOUT_MS = 15_000
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  })
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch (e) {
+    const timedOut = e instanceof DOMException && e.name === 'TimeoutError'
+    throw new ApiError(0, timedOut
+      ? 'The service did not answer in time. Please try again in a moment.'
+      : 'Could not reach the service. Check your connection and try again.')
+  }
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    throw new ApiError(res.status, 'The service is not available right now. Please try again in a moment.')
+  }
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
     let code: string | undefined
@@ -49,4 +65,24 @@ const httpApi: Api = {
   payment: (u) => call('GET', `/api/payments/${encodeURIComponent(u)}`),
 }
 
-export const api: Api = import.meta.env.VITE_MOCK === '1' ? mockApi : httpApi
+export const mockBuild = import.meta.env.VITE_MOCK === '1'
+export let isMock = mockBuild
+
+export function setMockMode(enabled: boolean) {
+  isMock = enabled
+}
+
+function activeApi(): Api {
+  return isMock ? mockApi : httpApi
+}
+
+export const api: Api = {
+  accounts: () => activeApi().accounts(),
+  countries: () => activeApi().countries(),
+  addressTypes: (country) => activeApi().addressTypes(country),
+  requirements: (country) => activeApi().requirements(country),
+  quotes: (request) => activeApi().quotes(request),
+  lookup: (request) => activeApi().lookup(request),
+  pay: (request) => activeApi().pay(request),
+  payment: (uetr) => activeApi().payment(uetr),
+}

@@ -27,7 +27,7 @@ function load(): Draft {
   }
 }
 
-type Ctx = { draft: Draft; update: (d: Partial<Draft>) => void; reset: () => void }
+type Ctx = { draft: Draft; update: (d: Partial<Draft>) => void; reset: () => void; clearDraft: () => void }
 const DraftContext = createContext<Ctx | null>(null)
 
 export function DraftProvider({ children }: { children: ReactNode }) {
@@ -39,7 +39,8 @@ export function DraftProvider({ children }: { children: ReactNode }) {
   const update = useCallback((d: Partial<Draft>) => setDraft((old) => save({ ...old, ...d })), [])
   // A new payment keeps the chosen account.
   const reset = useCallback(() => setDraft((old) => save({ account: old.account })), [])
-  return <DraftContext.Provider value={{ draft, update, reset }}>{children}</DraftContext.Provider>
+  const clearDraft = useCallback(() => setDraft(() => save({})), [])
+  return <DraftContext.Provider value={{ draft, update, reset, clearDraft }}>{children}</DraftContext.Provider>
 }
 
 export function useDraft(): Ctx {
