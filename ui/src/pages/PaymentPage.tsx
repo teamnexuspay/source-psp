@@ -23,13 +23,15 @@ export default function PaymentPage() {
 
   if (p.status === 'ACCC') {
     return (
-      <Screen step={7} title="Payment arrived">
+      <Screen step={7} title="Payment Successful">
         <div className="result ok" role="status">
           <div className="icon" aria-hidden>✓</div>
           <p><strong>{p.displayName}</strong> received exactly <Amount m={p.receive} strong />.</p>
         </div>
         <Facts p={p} />
-        <div className="actions"><Link className="button" to="/send/country">Send another payment</Link></div>
+        <div className="actions">
+          <Link className="button" to="/send/country">Send another payment</Link>
+        </div>
         <Behind>The pacs.002 came back with ACCC: the Recipient has been credited and notified.</Behind>
       </Screen>
     )

@@ -65,5 +65,24 @@ const httpApi: Api = {
   payment: (u) => call('GET', `/api/payments/${encodeURIComponent(u)}`),
 }
 
-export const isMock = import.meta.env.VITE_MOCK === '1'
-export const api: Api = isMock ? mockApi : httpApi
+export const mockBuild = import.meta.env.VITE_MOCK === '1'
+export let isMock = mockBuild
+
+export function setMockMode(enabled: boolean) {
+  isMock = enabled
+}
+
+function activeApi(): Api {
+  return isMock ? mockApi : httpApi
+}
+
+export const api: Api = {
+  accounts: () => activeApi().accounts(),
+  countries: () => activeApi().countries(),
+  addressTypes: (country) => activeApi().addressTypes(country),
+  requirements: (country) => activeApi().requirements(country),
+  quotes: (request) => activeApi().quotes(request),
+  lookup: (request) => activeApi().lookup(request),
+  pay: (request) => activeApi().pay(request),
+  payment: (uetr) => activeApi().payment(uetr),
+}
