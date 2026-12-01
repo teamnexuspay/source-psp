@@ -15,16 +15,17 @@ spring:
       enabled: true
 
 source-psp:
-  # Test mode for this sender (PoC guide); the demo profile turns it on.
-  test-mode: false
+  # The mode of each request comes from the sign-in (POST /api/session), not from a profile:
+  # test/test = mock (stubbed, nothing sent), demo/demo = demo (real calls with X-Demo-Mode: true), live users = live.
+  # Live users for the prototype, "name:password" comma separated; none by default.
+  live-users: ${LIVE_USERS:}
   # This PSP, its IPS operator and the clearing system, as they appear in the messages it builds.
   bic: SRCPDEFFXXX
   name: Source PSP AG
   ipso-bic: SIPSDEFFXXX
   clearing-system: TIP
-  # source-ips-operator. Set it (e.g. http://source-ips-operator-backend.source-ips-operator:8082) to connect:
-  # accounts and payments then live in PostgreSQL and NexusPay's answers arrive at /iso20022/*.
-  # Empty: the API answers 503 NOT_CONNECTED. The demo profile refuses one.
+  # source-ips-operator, used by demo and live sessions (e.g. http://source-ips-operator-backend.source-ips-operator:8082);
+  # its deliveries of NexusPay's answers arrive at /iso20022/*. Empty: demo and live calls answer 503 NOT_CONNECTED.
   source-ips:
     url: ${SOURCE_IPS_URL:}
     timeout: 15s

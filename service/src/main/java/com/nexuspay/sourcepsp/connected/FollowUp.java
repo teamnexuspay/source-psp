@@ -51,10 +51,10 @@ public class FollowUp {
                     if (p.msgId() == null) {
                         continue;
                     }
-                    ips.resend(p.msgId(), p.testMode());
+                    ips.resend(p.msgId(), p.mode());
                     store.accepted(p.uetr());
                 } else if (p.statusRequests() < max) {
-                    ips.pacs028(p.uetr(), p.testMode());
+                    ips.pacs028(p.uetr(), p.mode());
                 } else {
                     continue;
                 }

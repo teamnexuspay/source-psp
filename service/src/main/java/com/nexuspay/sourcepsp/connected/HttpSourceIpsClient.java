@@ -3,7 +3,7 @@ package com.nexuspay.sourcepsp.connected;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.nexuspay.sourcepsp.core.ApiException;
 import com.nexuspay.sourcepsp.core.Money;
-import com.nexuspay.sourcepsp.core.TestMode;
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient;
 import com.nexuspay.sourcepsp.iso20022.NexusMessage;
 import com.nexuspay.sourcepsp.iso20022.XsdValidator;
@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * source-psp's connector to source-ips-operator (README 4): the NexusPay setup APIs it relays, acmt.023 (answered in
  * the same call with {@code Prefer: wait=10}, or delivered later), pacs.008 and pacs.028. Every message carries
- * {@code X-Test-Mode} from the sender's mode. Statuses arrive at {@link IpsDeliveriesController}.
+ * {@code X-Demo-Mode: true} in demo sessions and no mode header in live ones. Statuses arrive at {@link IpsDeliveriesController}.
  */
 @Component
 @Connected
@@ -248,20 +248,20 @@ public class HttpSourceIpsClient implements SourceIpsClient {
     public String submit(PaymentOrder order) {
         PspMessages.Built m = messages.pacs008(order);
         journal.record("SENT", "pacs.008.001.13", m.msgId(), order.uetr(), m.xml());
-        send008(m.msgId(), m.xml(), order.testMode());
+        send008(m.msgId(), m.xml(), order.mode());
         return m.msgId();
     }
 
     /** Sends a journaled pacs.008 again (the follow-up job, after an uncertain submission). */
-    public void resend(String msgId, boolean testMode) {
+    public void resend(String msgId, Mode mode) {
         byte[] xml = journal.sent(msgId).orElseThrow(() -> new IllegalStateException("no pacs.008 " + msgId));
-        send008(msgId, xml, testMode);
+        send008(msgId, xml, mode);
     }
 
-    private void send008(String msgId, byte[] xml, boolean testMode) {
+    private void send008(String msgId, byte[] xml, Mode mode) {
         HttpResponse<byte[]> r;
         try {
-            r = http.send(post("/v1/iso20022/pacs008", xml, testMode).build(), HttpResponse.BodyHandlers.ofByteArray());
+            r = http.send(post("/v1/iso20022/pacs008", xml, mode).build(), HttpResponse.BodyHandlers.ofByteArray());
         } catch (IOException e) {
             throw new SubmissionUncertainException(msgId, "source-ips-operator unreachable: " + e.getMessage(), e);
         } catch (InterruptedException e) {
@@ -279,10 +279,10 @@ public class HttpSourceIpsClient implements SourceIpsClient {
     }
 
     /** A pacs.028 for a payment with no final status. */
-    public void pacs028(String uetr, boolean testMode) {
+    public void pacs028(String uetr, Mode mode) {
         PspMessages.Built m = messages.pacs028(uetr);
         journal.record("SENT", "pacs.028.001.06", m.msgId(), uetr, m.xml());
-        HttpResponse<byte[]> r = send(post("/v1/iso20022/pacs028", m.xml(), testMode).build());
+        HttpResponse<byte[]> r = send(post("/v1/iso20022/pacs028", m.xml(), mode).build());
         if (r.statusCode() / 100 != 2) {
             throw new IllegalStateException("pacs.028 refused: " + r.statusCode());
         }
@@ -298,18 +298,26 @@ public class HttpSourceIpsClient implements SourceIpsClient {
     // ---- HTTP ----
 
     private HttpRequest.Builder post(String path, byte[] xml) {
-        return post(path, xml, TestMode.isOn());
+        return post(path, xml, Mode.current());
     }
 
-    private HttpRequest.Builder post(String path, byte[] xml, boolean testMode) {
-        return HttpRequest.newBuilder(URI.create(base + path)).timeout(timeout)
-                .header("Content-Type", "application/xml").header(TestMode.HEADER, String.valueOf(testMode))
+    private HttpRequest.Builder post(String path, byte[] xml, Mode mode) {
+        return marked(HttpRequest.newBuilder(URI.create(base + path)).timeout(timeout)
+                .header("Content-Type", "application/xml"), mode)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(xml));
     }
 
+    /** Demo calls carry X-Demo-Mode: true so the next service runs in demo mode; live calls carry no mode header. */
+    static HttpRequest.Builder marked(HttpRequest.Builder b, Mode mode) {
+        if (mode == Mode.MOCK) {
+            throw new IllegalStateException("a mock session must not reach source-ips-operator");
+        }
+        return mode == Mode.DEMO ? b.header(Mode.DEMO_HEADER, "true") : b;
+    }
+
     private byte[] getOk(String pathAndQuery) {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(base + pathAndQuery)).timeout(timeout)
-                .header("Accept", "application/json").header(TestMode.HEADER, String.valueOf(TestMode.isOn())).GET().build();
+        HttpRequest req = marked(HttpRequest.newBuilder(URI.create(base + pathAndQuery)).timeout(timeout)
+                .header("Accept", "application/json"), Mode.current()).GET().build();
         HttpResponse<byte[]> r = send(req);
         if (r.statusCode() == 404) {
             throw new ApiException(404, reason(r.body(), "NOT_FOUND"), "NexusPay has no such data");

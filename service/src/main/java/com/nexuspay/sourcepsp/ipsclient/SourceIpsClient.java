@@ -63,7 +63,8 @@ public interface SourceIpsClient {
     /** Everything a pacs.008 needs. */
     record PaymentOrder(String uetr, String reference, boolean timeCritical, SenderAccounts.Account account,
                         SenderAccounts.Holder holder, Money send, long sourceFeeMinor, NexusQuote quote, String destinationCountry,
-                        String destinationCountryName, String destinationCurrency, LookupResult recipient, Map<String, String> details, boolean testMode) { }
+                        String destinationCountryName, String destinationCurrency, LookupResult recipient, Map<String, String> details,
+                        com.nexuspay.sourcepsp.core.Mode mode) { }
 
     /** The payment's state at NexusPay (pacs.002 behind it); completedAt is null while it is in flight. */
     record Status(String status, String reasonCode, String reasonText, Instant completedAt) { }

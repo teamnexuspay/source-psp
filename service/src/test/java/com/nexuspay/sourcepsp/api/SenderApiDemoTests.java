@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.nexuspay.sourcepsp.core.TestModeFilter;
+import com.nexuspay.sourcepsp.core.SessionFilter;
+import com.nexuspay.sourcepsp.core.Sessions;
+import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,8 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** The sender API in the demo profile: every call is answered inside source-psp. */
-@SpringBootTest(properties = "spring.profiles.active=demo")
+/** The sender API in a mock session (test/test): every call is answered inside source-psp. */
+@SpringBootTest(properties = "spring.profiles.active=mock")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD) // fresh balances per test
 class SenderApiDemoTests {
 
@@ -31,7 +33,9 @@ class SenderApiDemoTests {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(context.getBean(TestModeFilter.class)).build();
+        Cookie session = new Cookie(Sessions.COOKIE, context.getBean(Sessions.class).signIn("test", "test").orElseThrow());
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(context.getBean(SessionFilter.class))
+                .defaultRequest(get("/").cookie(session)).build();
     }
 
     @Test
@@ -42,7 +46,7 @@ class SenderApiDemoTests {
         String countries = getOk("/api/countries");
         assertThat(JsonPath.<List<String>>read(countries, "$[*].code")).contains("IN", "SG", "DE");
         assertThat(JsonPath.<List<String>>read(getOk("/api/countries/IN/address-types"), "$[*].code")).containsExactly("VPA", "MBNO", "ACCT");
-        assertThat(JsonPath.<Boolean>read(getOk("/api/me"), "$.demo")).isTrue();
+        assertThat(JsonPath.<String>read(getOk("/api/me"), "$.mode")).isEqualTo("MOCK");
     }
 
     @Test
@@ -60,7 +64,7 @@ class SenderApiDemoTests {
         assertThat(JsonPath.<String>read(q, "$.chosen.rate")).isEqualTo(rates.getFirst());
         assertThat(rates.stream().map(java.math.BigDecimal::new).toList()).isSortedAccordingTo((a, b) -> b.compareTo(a));
         assertThat(JsonPath.<String>read(q, "$.chosen.send.amount")).isEqualTo("100.00");
-        assertThat(JsonPath.<Boolean>read(q, "$.testMode")).isTrue();
+        assertThat(JsonPath.<String>read(q, "$.mode")).isEqualTo("MOCK");
     }
 
     @Test

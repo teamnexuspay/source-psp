@@ -11,11 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Answers inside source-psp in the demo profile: no connection is ever opened, so nothing goes past
+ * Answers inside source-psp for mock sessions (test/test): no connection is ever opened, so nothing goes past
  * this service. The data matches the UI's in-browser mock (ui/src/api/mock.ts):
  * <ul>
  * <li>five destinations, mid rates per 1 EUR, and three FX providers quoting random spreads of 5–50 bps;</li>
@@ -24,7 +23,6 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
-@Profile("demo")
 public class StubSourceIpsClient implements SourceIpsClient {
 
     private static final List<Country> COUNTRIES = List.of(

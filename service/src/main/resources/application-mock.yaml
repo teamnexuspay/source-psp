@@ -1,0 +1,12 @@
+# Mock profile: in-memory data, like local and demo. Sign in as test/test: every NexusPay call is answered inside
+# source-psp (StubSourceIpsClient) and nothing leaves the service.
+spring:
+  datasource:
+    url: jdbc:h2:mem:source_psp;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ''
+  flyway:
+    enabled: false
+  docker:
+    compose:
+      enabled: false

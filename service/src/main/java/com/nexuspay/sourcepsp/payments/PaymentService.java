@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nexuspay.sourcepsp.core.ApiException;
 import com.nexuspay.sourcepsp.core.Money;
 import com.nexuspay.sourcepsp.core.SenderAccounts;
-import com.nexuspay.sourcepsp.core.TestMode;
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.PaymentOrder;
 import com.nexuspay.sourcepsp.setup.SetupService;
@@ -34,7 +34,7 @@ public class PaymentService {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Payment(String uetr, String accountId, String status, String displayName, Money send, Money receive,
                           String submittedAt, String completedAt, String reasonCode, String reasonText, Boolean refunded,
-                          boolean testMode) { }
+                          Mode mode) { }
 
     private static final Pattern OTP = Pattern.compile("^[0-9]{6}$");
     static final Set<String> FINAL = Set.of("ACCC", "RJCT", "BLCK");
@@ -57,8 +57,8 @@ public class PaymentService {
         SetupService.Quote quote = setup.storedQuote(req.quoteId());
         SetupService.Lookup lookup = setup.storedLookup(req.lookupId());
         // Rule 5: a test quote or lookup can't back a live payment, and the other way round.
-        TestMode.requireSame(quote.testMode());
-        TestMode.requireSame(lookup.testMode());
+        Mode.requireSame(quote.mode());
+        Mode.requireSame(lookup.mode());
         if (!quote.accountId().equals(req.accountId()) || !quote.country().equals(lookup.country())) {
             throw new ApiException(409, "MISMATCH", "The quote and the recipient don't match this payment: start again");
         }
@@ -75,13 +75,13 @@ public class PaymentService {
         accounts.debit(req.accountId(), send.minor()); // step 1: 409 AM04 if the balance is short
         String uetr = UUID.randomUUID().toString();
         Payment p = new Payment(uetr, req.accountId(), "SUBMITTED", lookup.displayName(), send, quote.offer().receive(),
-                Instant.now().toString(), null, null, null, null, quote.testMode());
+                Instant.now().toString(), null, null, null, null, quote.mode());
         store.save(p, null, false);
         String countryName = ips.countries().stream().filter(c -> c.code().equals(quote.country())).findFirst()
                 .map(SourceIpsClient.Country::name).orElse(quote.country());
         PaymentOrder order = new PaymentOrder(uetr, req.reference(), req.timeCritical(), account, accounts.holder(req.accountId()),
                 send, send.minor() - quote.nexus().sourceInterbankMinor(), quote.nexus(), quote.country(), countryName,
-                quote.offer().receive().currency(), recipient, req.details() == null ? Map.of() : req.details(), quote.testMode());
+                quote.offer().receive().currency(), recipient, req.details() == null ? Map.of() : req.details(), quote.mode());
         try {
             String msgId = ips.submit(order);
             store.save(p, msgId, true);
@@ -93,7 +93,7 @@ public class PaymentService {
             accounts.refund(req.accountId(), send.minor());
             store.save(new Payment(uetr, p.accountId(), "RJCT", p.displayName(), send, p.receive(), p.submittedAt(),
                     Instant.now().toString(), e instanceof ApiException a ? a.reasonCode() : "DS28",
-                    "Not sent: " + e.getMessage(), Boolean.TRUE, p.testMode()), null, false);
+                    "Not sent: " + e.getMessage(), Boolean.TRUE, p.mode()), null, false);
             throw e;
         }
         return p;
@@ -102,12 +102,26 @@ public class PaymentService {
     /** The payment's latest state; a rejection refunds the sender once. */
     public Payment get(String uetr) {
         Payment p = store.find(uetr).orElseThrow(() -> new ApiException(404, "BE904", "No such payment"));
-        TestMode.requireSame(p.testMode());
+        Mode.requireSame(p.mode());
         if (FINAL.contains(p.status())) {
             return p;
         }
         SourceIpsClient.Status s = ips.status(uetr);
         return s.status().equals(p.status()) ? p : applyStatus(uetr, s).orElse(p);
+    }
+
+    /** Refunds in the payment's own mode: a delivered status has no session. */
+    private void refund(Payment p) {
+        try {
+            Mode.as(p.mode(), () -> {
+                accounts.refund(p.accountId(), p.send().minor());
+                return null;
+            });
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
@@ -125,12 +139,12 @@ public class PaymentService {
         }
         boolean rejected = "RJCT".equals(s.status()) || "BLCK".equals(s.status());
         if (rejected) {
-            accounts.refund(p.accountId(), p.send().minor());
+            refund(p);
         }
         String reasonText = s.reasonText() != null ? s.reasonText() : ReasonTexts.of(s.reasonCode());
         Payment updated = new Payment(p.uetr(), p.accountId(), s.status(), p.displayName(), p.send(), p.receive(),
                 p.submittedAt(), s.completedAt() == null ? null : s.completedAt().toString(), s.reasonCode(), reasonText,
-                rejected ? Boolean.TRUE : null, p.testMode());
+                rejected ? Boolean.TRUE : null, p.mode());
         store.save(updated, null, false);
         return java.util.Optional.of(updated);
     }

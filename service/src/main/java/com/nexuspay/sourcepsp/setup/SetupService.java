@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nexuspay.sourcepsp.core.ApiException;
 import com.nexuspay.sourcepsp.core.Money;
 import com.nexuspay.sourcepsp.core.SenderAccounts;
-import com.nexuspay.sourcepsp.core.TestMode;
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.Country;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.LookupResult;
@@ -41,23 +41,19 @@ public class SetupService {
 
     /** The PSP picks the tightest spread (highest rate) for the sender; all offers are shown too. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record QuoteResponse(Offer chosen, List<Offer> offers, String referenceRate, boolean testMode) { }
+    public record QuoteResponse(Offer chosen, List<Offer> offers, String referenceRate, Mode mode) { }
 
     public record LookupRequest(String destinationCountry, String addressTypeId, Map<String, String> values) { }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record LookupResponse(String lookupId, String status, String displayName, String bankName,
-                                 String reasonCode, String reasonText, boolean testMode) { }
+                                 String reasonCode, String reasonText, Mode mode) { }
 
     /** What a payment needs from an earlier quote: the offer shown and NexusPay's quote behind it. */
-    public record Quote(Offer offer, String accountId, String country, boolean testMode, NexusQuote nexus) { }
+    public record Quote(Offer offer, String accountId, String country, Mode mode, NexusQuote nexus) { }
 
     /** What a payment needs from an earlier lookup: what the sender saw and the creditor details behind it. */
-    public record Lookup(String displayName, String country, boolean testMode, LookupResult result) {
-        public Lookup(String displayName, String country, boolean testMode) {
-            this(displayName, country, testMode, null);
-        }
-    }
+    public record Lookup(String displayName, String country, Mode mode, LookupResult result) { }
 
     private final SourceIpsClient ips;
     private final SenderAccounts accounts;
@@ -103,7 +99,7 @@ public class SetupService {
         if (country.maxAmount() != null && Money.toMinor(best.receive().amount()) > Money.toMinor(country.maxAmount())) {
             throw new ApiException(400, "AM02", "Above the " + country.name() + " limit of " + country.currency() + " " + country.maxAmount());
         }
-        boolean test = TestMode.isOn();
+        Mode test = Mode.current();
         offers.forEach(o -> quotes.put(o.quoteId(), new Quote(o, account.id(), country.code(), test, byId.get(o.quoteId()))));
         NexusQuote first = nexusQuotes.getFirst();
         String reference = (first.mid() != null ? first.mid() : new BigDecimal(best.rate())).toPlainString();
@@ -113,7 +109,7 @@ public class SetupService {
     public LookupResponse lookup(LookupRequest req) {
         var r = ips.lookup(req.destinationCountry(), req.addressTypeId(), req.values() == null ? Map.of() : req.values());
         String id = UUID.randomUUID().toString();
-        boolean test = TestMode.isOn();
+        Mode test = Mode.current();
         if (!r.verified()) {
             return new LookupResponse(id, "FAILED", null, null, r.reasonCode(), r.reasonText(), test);
         }

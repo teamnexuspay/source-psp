@@ -4,8 +4,8 @@ import java.util.List;
 
 /**
  * The signed-in sender's own accounts at this PSP. In the demo profile they are sample accounts held
- * in memory ({@link DemoSenderAccounts}); connected to source-ips-operator, the simulated core banking in PostgreSQL
- * ({@link SimulatedCoreBanking}); otherwise none ({@link CoreBankingNotConnected}).
+ * in memory, one set per mode ({@link ModeAccounts}, {@link DemoSenderAccounts}): the prototype's simulated core
+ * banking.
  */
 public interface SenderAccounts {
 

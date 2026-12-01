@@ -7,7 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.nexuspay.sourcepsp.core.SessionFilter;
+import com.nexuspay.sourcepsp.core.Sessions;
 import com.nexuspay.sourcepsp.support.FakeHttp;
+import jakarta.servlet.http.Cookie;
 import com.nexuspay.sourcepsp.support.FakeHttp.Answer;
 import java.time.Instant;
 import java.util.List;
@@ -16,35 +19,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * The service wired as deployed when connected: PostgreSQL (accounts, payments, journal) and a fake
- * source-ips-operator answering with NexusPay's real responses. Accounts → quote → lookup → pay → pacs.002 ACCC.
+ * A demo session (demo/demo) wired as deployed: in-memory data and real calls to a fake source-ips-operator answering
+ * with NexusPay's real responses, each marked X-Demo-Mode. Accounts → quote → lookup → pay → pacs.002.
  */
-@SpringBootTest(properties = {"spring.profiles.active=connected-test", "spring.docker.compose.enabled=false",
-        "source-psp.follow-up.every-ms=3600000"})
-@Import(ConnectedServiceTests.Postgres.class)
+@SpringBootTest(properties = {"spring.profiles.active=demo", "source-psp.follow-up.every-ms=3600000"})
 class ConnectedServiceTests {
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Postgres {
-        @Bean
-        @ServiceConnection
-        PostgreSQLContainer postgres() {
-            return new PostgreSQLContainer("postgres:18");
-        }
-    }
 
     static final FakeHttp OPERATOR = new FakeHttp();
 
@@ -65,7 +52,9 @@ class ConnectedServiceTests {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        Cookie demo = new Cookie(Sessions.COOKIE, context.getBean(Sessions.class).signIn("demo", "demo").orElseThrow());
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(context.getBean(SessionFilter.class))
+                .defaultRequest(get("/").cookie(demo)).build();
         OPERATOR.reset();
         OPERATOR.route("/v1/countries", Answer.json(200, resource("countries.json")));
         OPERATOR.route("/v1/quotes", Answer.json(200, resource("quotes.json")
@@ -97,7 +86,11 @@ class ConnectedServiceTests {
         String payment = postJson("/api/payments", "{\"accountId\":\"acc-1\",\"quoteId\":\"" + quoteId + "\",\"lookupId\":\"" + lookupId
                 + "\",\"details\":{},\"reference\":\"Invoice 4711\",\"timeCritical\":false,\"otp\":\"123456\"}");
         String uetr = JsonPath.read(payment, "$.uetr");
-        assertThat(OPERATOR.to("/v1/iso20022/pacs008")).singleElement().satisfies(r -> assertThat(r.body()).contains(uetr, quoteId));
+        assertThat(OPERATOR.to("/v1/iso20022/pacs008")).singleElement().satisfies(r -> {
+            assertThat(r.body()).contains(uetr, quoteId);
+            assertThat(r.header("x-demo-mode")).isEqualTo("true");
+        });
+        assertThat(OPERATOR.received()).allSatisfy(r -> assertThat(r.header("x-demo-mode")).isEqualTo("true"));
         String debited = JsonPath.read(mvc.perform(get("/api/accounts")).andReturn().getResponse().getContentAsString(), "$[0].available.amount");
         assertThat(new java.math.BigDecimal(debited)).isEqualByComparingTo(new java.math.BigDecimal(before).subtract(new java.math.BigDecimal("100.00")));
 

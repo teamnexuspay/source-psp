@@ -6,12 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
-/** Payments in memory: the demo, and runs without source-ips-operator. One replica only. */
+/** Payments in memory, in every mode (the prototype's in-memory data). One replica only. */
 @Component
-@ConditionalOnExpression("'${source-psp.source-ips.url:}' == ''")
 public class MemoryPaymentStore implements PaymentStore {
 
     private record Row(Payment payment, String msgId, boolean accepted, int statusRequests, Instant lastRequest) { }
@@ -45,7 +43,7 @@ public class MemoryPaymentStore implements PaymentStore {
                 .filter(r -> !PaymentService.FINAL.contains(r.payment().status()))
                 .filter(r -> Instant.parse(r.payment().submittedAt()).isBefore(before))
                 .filter(r -> r.lastRequest() == null || r.lastRequest().isBefore(lastBefore))
-                .map(r -> new Open(r.payment().uetr(), r.msgId(), r.accepted(), r.statusRequests(), r.payment().testMode()))
+                .map(r -> new Open(r.payment().uetr(), r.msgId(), r.accepted(), r.statusRequests(), r.payment().mode()))
                 .toList();
     }
 

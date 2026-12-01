@@ -2,10 +2,9 @@ package com.nexuspay.sourcepsp.connected;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.nexuspay.sourcepsp.core.ApiException;
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.core.Money;
 import com.nexuspay.sourcepsp.core.SenderAccounts;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.LookupResult;
@@ -27,9 +26,7 @@ class PspMessagesTest {
     static final XsdValidator VALIDATOR = XsdValidator.load();
 
     static PspMessages messages() {
-        MessageJournal journal = mock(MessageJournal.class);
-        when(journal.nextSequence()).thenReturn(5L, 6L, 7L, 8L);
-        return new PspMessages(VALIDATOR, journal, "SRCPDEFFXXX", "Source PSP AG", "SIPSDEFFXXX", "TIP");
+        return new PspMessages(VALIDATOR, new MessageJournal(), "SRCPDEFFXXX", "Source PSP AG", "SIPSDEFFXXX", "TIP");
     }
 
     /** The spec's worked example: EUR 100.00 sent, EUR 98.50 converted at 1.3774, SGD 135.00 credited. */
@@ -39,7 +36,7 @@ class PspMessagesTest {
                 new Routing("SRCSDEFFXXX", "FXPEUR0001", "DSTSSGSGXXX", "FXPSGD0001"));
         var account = new SenderAccounts.Account("acc-1", "Everyday account", "DE89 •••• 3000", "DE", "Germany", "EUR", Money.ofMinor(245000, "EUR"));
         return new PaymentOrder(uetr, "Invoice 4711", false, account, new SenderAccounts.Holder("Anna Schmidt", "Berlin", "DE89370400440532013000"),
-                Money.ofMinor(10000, "EUR"), 150, q, "SG", "Singapore", "SGD", recipient, details, false);
+                Money.ofMinor(10000, "EUR"), 150, q, "SG", "Singapore", "SGD", recipient, details, Mode.LIVE);
     }
 
     static LookupResult tan() {
@@ -77,7 +74,7 @@ class PspMessagesTest {
         var o = order(UUID.randomUUID().toString(), tan(), Map.of("purpose", "P1301"));
         o = new PaymentOrder(o.uetr(), null, true, o.account(), new SenderAccounts.Holder("Anna Schmidt", "Singapore", "4521004521"),
                 o.send(), o.sourceFeeMinor(), o.quote(), o.destinationCountry(), o.destinationCountryName(), o.destinationCurrency(),
-                o.recipient(), o.details(), true);
+                o.recipient(), o.details(), Mode.DEMO);
         String x = new String(messages().pacs008(o).xml(), StandardCharsets.UTF_8);
         assertThat(x).contains("<InstrPrty>HIGH</InstrPrty>", "<Othr><Id>4521004521</Id></Othr>").doesNotContain("<Purp>", "<RmtInf>");
     }

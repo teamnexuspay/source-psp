@@ -1,5 +1,5 @@
 import type {
-  Account, AddressType, Me, Country, LookupRequest, LookupResponse, Payment, PaymentRequest, QuoteRequest, QuoteResponse, Requirement,
+  Account, AddressType, Me, Country, Session, LookupRequest, LookupResponse, Payment, PaymentRequest, QuoteRequest, QuoteResponse, Requirement,
 } from './types'
 import { ApiError } from './types'
 import { mockApi } from './mock'
@@ -65,6 +65,27 @@ const httpApi: Api = {
   lookup: (r) => call('POST', '/api/recipients/lookup', r),
   pay: (r) => call('POST', '/api/payments', r),
   payment: (u) => call('GET', `/api/payments/${encodeURIComponent(u)}`),
+}
+
+/** Signs in on the service: the session cookie decides the mode of every later call. */
+export function signIn(username: string, password: string): Promise<Session> {
+  return call('POST', '/api/session', { username, password })
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await fetch('/api/session', { method: 'DELETE' })
+  } catch { /* already gone */ }
+}
+
+/** The service's session, if there is one (e.g. after a reload). */
+export async function currentSession(): Promise<Me | null> {
+  try {
+    const me = await httpApi.me()
+    return me.signedIn ? me : null
+  } catch {
+    return null
+  }
 }
 
 export const mockBuild = import.meta.env.VITE_MOCK === '1'

@@ -1,11 +1,5 @@
-# Demo profile (PoC guide, "Demo mode: source-psp on its own", level 2): the real source-psp code
-# runs, but every call to NexusPay is answered inside the service by StubSourceIpsClient and the
-# sender has two sample accounts in memory. Nothing leaves this service and no money moves.
-# Start it with SPRING_PROFILES_ACTIVE=demo; it refuses to start together with the prod profile or
-# with source-psp.source-ips.url set. Balances are in memory: run one replica.
-source-psp:
-  test-mode: true
-
+# Demo profile: in-memory data, like local and mock. The mode of each request still comes from the sign-in
+# (test/test mock, demo/demo demo); set SOURCE_IPS_URL so demo sessions reach source-ips-operator.
 spring:
   datasource:
     url: jdbc:h2:mem:source_psp;MODE=PostgreSQL;DB_CLOSE_DELAY=-1

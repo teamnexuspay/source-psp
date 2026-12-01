@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexuspay.sourcepsp.core.ApiException;
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.LookupResult;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.NexusQuote;
@@ -29,7 +30,7 @@ class HttpSourceIpsClientTest {
     private final FakeHttp operator = new FakeHttp();
     private final LookupWaiters waiters = new LookupWaiters();
     private final MemoryPaymentStore store = new MemoryPaymentStore();
-    private final MessageJournalFake journal = new MessageJournalFake();
+    private final MessageJournal journal = new MessageJournal();
     private final HttpSourceIpsClient client = new HttpSourceIpsClient(operator.url(), Duration.ofSeconds(15),
             new PspMessages(PspMessagesTest.VALIDATOR, journal, "SRCPDEFFXXX", "Source PSP AG", "SIPSDEFFXXX", "TIP"),
             journal, waiters, store, PspMessagesTest.VALIDATOR);
@@ -84,6 +85,13 @@ class HttpSourceIpsClientTest {
 
         client.quotes(new QuoteQuery("DE", "EUR", "SG", "SGD", true, 13500));
         assertThat(operator.to("/v1/quotes").get(1).path()).contains("amountCurrency=SGD", "amount=135.00");
+    }
+
+    @Test
+    void demoSessionsMarkTheirCalls() throws Exception {
+        operator.route("/v1/countries", Answer.json(200, resource("countries.json")));
+        Mode.as(Mode.DEMO, client::countries);
+        assertThat(operator.to("/v1/countries").getFirst().header("x-demo-mode")).isEqualTo("true");
     }
 
     @Test
@@ -151,11 +159,12 @@ class HttpSourceIpsClientTest {
         String msgId = client.submit(PspMessagesTest.order(uetr, PspMessagesTest.tan(), Map.of()));
         FakeHttp.Request sent = operator.to("/v1/iso20022/pacs008").getFirst();
         assertThat(sent.body()).contains(uetr, msgId);
-        assertThat(sent.header("x-test-mode")).isEqualTo("false");
+        assertThat(sent.header("x-demo-mode")).isNull();
+        assertThat(sent.header("x-test-mode")).isNull();
         assertThat(PspMessagesTest.VALIDATOR.validate(sent.body().getBytes(StandardCharsets.UTF_8), NexusMessage.PACS_008_INBOUND).valid()).isTrue();
         assertThat(journal.sent(msgId)).isPresent();
 
-        client.resend(msgId, false);
+        client.resend(msgId, Mode.LIVE);
         assertThat(operator.to("/v1/iso20022/pacs008")).hasSize(2).extracting(FakeHttp.Request::body).containsOnly(sent.body());
     }
 
@@ -175,10 +184,11 @@ class HttpSourceIpsClientTest {
     @Test
     void pacs028AndStatus() {
         String uetr = UUID.randomUUID().toString();
-        client.pacs028(uetr, true);
+        client.pacs028(uetr, Mode.DEMO);
         FakeHttp.Request sent = operator.to("/v1/iso20022/pacs028").getFirst();
         assertThat(sent.body()).contains(uetr);
-        assertThat(sent.header("x-test-mode")).isEqualTo("true");
+        assertThat(sent.header("x-demo-mode")).isEqualTo("true");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.pacs028(uetr, Mode.MOCK)).isInstanceOf(IllegalStateException.class);
         assertThat(client.status(uetr).status()).isEqualTo("SUBMITTED");
     }
 

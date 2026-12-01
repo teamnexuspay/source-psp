@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.core.Money;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient.Status;
 import com.nexuspay.sourcepsp.payments.MemoryPaymentStore;
@@ -26,7 +27,7 @@ class IpsDeliveriesControllerTest {
     private final PaymentService payments = mock(PaymentService.class);
     private final MemoryPaymentStore store = new MemoryPaymentStore();
     private final LookupWaiters waiters = new LookupWaiters();
-    private final IpsDeliveriesController controller = new IpsDeliveriesController(PspMessagesTest.VALIDATOR, new MessageJournalFake(),
+    private final IpsDeliveriesController controller = new IpsDeliveriesController(PspMessagesTest.VALIDATOR, new MessageJournal(),
             payments, store, waiters);
 
     private static byte[] pacs002(String uetr, String status) {
@@ -76,7 +77,7 @@ class IpsDeliveriesControllerTest {
     void aTechnicalRejectionRejectsThePayment() {
         String uetr = UUID.randomUUID().toString();
         store.save(new PaymentService.Payment(uetr, "acc-1", "SUBMITTED", "W** L***", Money.ofMinor(10000, "EUR"),
-                Money.ofMinor(13500, "SGD"), Instant.now().toString(), null, null, null, null, false), "20261128NXPS08100000009SRCPDEFFXXXX", true);
+                Money.ofMinor(13500, "SGD"), Instant.now().toString(), null, null, null, null, Mode.DEMO), "20261128NXPS08100000009SRCPDEFFXXXX", true);
         String admi002 = """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:admi.002.001.01">

@@ -12,7 +12,7 @@ import java.util.Optional;
 public interface PaymentStore {
 
     /** A payment with no final status, for the follow-up job. */
-    record Open(String uetr, String msgId, boolean accepted, int statusRequests, boolean testMode) { }
+    record Open(String uetr, String msgId, boolean accepted, int statusRequests, com.nexuspay.sourcepsp.core.Mode mode) { }
 
     void save(Payment payment, String msgId, boolean accepted);
 
