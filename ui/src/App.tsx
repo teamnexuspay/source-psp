@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router'
 import { DraftProvider, useDraft } from './state/draft'
 import LoginPage from './pages/LoginPage'
@@ -9,20 +9,7 @@ import ConfirmRecipientPage from './pages/ConfirmRecipientPage'
 import DetailsPage from './pages/DetailsPage'
 import ReviewPage from './pages/ReviewPage'
 import PaymentPage from './pages/PaymentPage'
-import { api, isMock, mockBuild, setMockMode } from './api/client'
-
-// Sample data in the browser, or the service (/api/me) running its demo profile or treating this
-// sender's payments as tests: say so on every screen.
-function ModeBanner() {
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api.me(), staleTime: Infinity, retry: false })
-  if (isMock || me.data?.demo) {
-    return <p className="demo-banner" role="note">Demo: sample accounts, rates and recipients. Nothing is sent and no money moves.</p>
-  }
-  if (me.data?.testMode) {
-    return <p className="demo-banner" role="note">Test mode: payments use simulated money only.</p>
-  }
-  return null
-}
+import { isMock, mockBuild, setMockMode } from './api/client'
 
 // The bank app's tab bar from the overview's mock app. Only "Send" (the middle button) does
 // anything here: the other tabs belong to the rest of the bank's app.
@@ -91,7 +78,6 @@ function AppContent() {
           </details>
         )}
       </header>
-      {(!mockBuild || demoAuthenticated) && <ModeBanner />}
       <main className="phone">
         <Routes>
           <Route

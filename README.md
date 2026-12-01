@@ -138,7 +138,7 @@ The screens follow the user journey in the NexusPay overview (section 5, screens
 | `/send/recipient/confirm` | 06 **Confirm recipient** | *Is this the recipient you're expecting?* The masked display name (e.g. `W** L***`) and the detail used; **Yes, continue payment** or *No - cancel this payment* (confirmation of payee, a mandatory fraud control) | none |
 | `/send/details` | steps 10–11 | Data the destination requires that the lookup doesn't give (e.g. purpose of payment); skipped if none | `GET /api/countries/{c}/requirements` |
 | `/send/review` | 07 **Review transfer** | You're sending, to whom, total fees (*deducted from the amount taken from your account*), the rate, *They'll receive exactly* (*with no extra charges*); the account paid from (Send is blocked if its balance is short), optional message, "send instantly" (HIGH priority, 60 s) where the destination supports it; **Send Payment** asks for the one-time code (MFA) | `POST /api/payments` |
-| `/payments/{uetr}` | 08 In flight, 09 Arrived | "We are sending your payment now. This normally takes less than 60 seconds." Then **Your payment has arrived**: "W** L*** received exactly SGD 135.00" and **Back to My Account**, or the rejection reason and the refund | `GET /api/payments/{uetr}` (polled every second) |
+| `/payments/{uetr}` | 08 In flight, 09 Arrived | "We are sending your payment now. This normally takes less than 60 seconds." Then **Payment Successful**: "W** L*** received exactly SGD 135.00" and **Back to My Account**, or the rejection reason and the refund | `GET /api/payments/{uetr}` (polled every second) |
 
 The look follows the overview's mock app: a phone-sized screen, a dark red brand, outlined fields with their label on the border, full-width red buttons with secondary actions as links, and the bank app's tab bar. Each screen has a short *Behind the scenes* note explaining what happens on the network, as in the overview. The older `/send/amount`, `/send/quote`, `/send/recipient/details`, `/setup`, `/confirm` and `/status` routes redirect to the screen that now holds them.
 
@@ -150,7 +150,7 @@ The look follows the overview's mock app: a phone-sized screen, a dark red brand
 | `GET /api/countries` | NexusPay Countries API |
 | `GET /api/countries/{code}/address-types` | Address types and inputs API |
 | `GET /api/countries/{code}/requirements` | `requiredMessageElements` from the Countries API |
-| `GET /api/me` | `{demo, testMode}`: demo when the service runs the `demo` profile; testMode when this sender's payments are tests. The screens show a banner for either |
+| `GET /api/me` | `{demo, testMode}`: demo when the service runs the `demo` profile; testMode when this sender's payments are tests |
 | `POST /api/quotes` `{accountId, destinationCountry, amountType: SEND\|RECEIVE, amount}` | `GET /v1/quotes`; the service adds its own fee, sorts the offers by rate, picks the highest (tightest spread) and returns `{chosen, offers, referenceRate}` |
 | `POST /api/recipients/lookup` `{destinationCountry, addressTypeId, values}` | `acmt.023` → `acmt.024`: returns `{lookupId, status: VERIFIED, displayName}` or `{status: FAILED, reasonCode, reasonText}`. The real name stays in the service, for screening |
 | `POST /api/payments` `{accountId, quoteId, lookupId, details, reference, timeCritical, otp}` | MFA and fraud checks, quote expiry, available balance, debit, UETR, `pacs.008` to the Source IPS; returns the payment |

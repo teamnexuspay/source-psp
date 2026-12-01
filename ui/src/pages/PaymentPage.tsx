@@ -28,7 +28,7 @@ export default function PaymentPage() {
           <circle cx="48" cy="48" r="40" fill="none" stroke="var(--ok)" strokeWidth="6" />
           <path d="M28 50l14 14 30-32" fill="none" stroke="var(--ok)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <h2>Your payment has arrived</h2>
+        <h2>Payment Successful</h2>
         <p>{p.displayName} received exactly <Amount m={p.receive} /></p>
         <p className="ref">Reference {p.uetr}</p>
         <div className="actions stack"><Link className="button primary" to="/send/country">Back to My Account</Link></div>
