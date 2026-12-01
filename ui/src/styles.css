@@ -1,6 +1,6 @@
 /* Styled after the mock app in the NexusPay overview (section 5): a bank's phone app with a dark
    red brand, outlined fields with their label on the border, full-width red buttons, plain-text
-   secondary links and a tab bar with a round red "Send" button in the middle. */
+   secondary links. */
 :root {
   --ink: #1c1c1e; --muted: #6b6b70; --line: #d9d9de; --bg: #f2f2f5; --card: #fff;
   --brand: #a8282e; --brand-dark: #8c1f25; --brand-soft: #fbeaea; --brand-ink: #fff;
@@ -14,9 +14,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 header h1 { font-size: 1rem; margin: 0; color: var(--muted); font-weight: 600; }
 .via { color: var(--muted); font-size: .8rem; }
 
-/* The phone: one card per screen, with the tab bar at its foot. */
+/* The phone: one card per screen. */
 .phone { background: var(--card); border: 1px solid var(--line); border-radius: 28px; overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .08); min-height: 640px; display: flex; flex-direction: column; }
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .08); min-height: 560px; display: flex; flex-direction: column; }
 .screen { padding: 22px 20px 16px; flex: 1; }
 .screen h2 { font-size: 1.6rem; margin: 6px 0 14px; font-weight: 700; letter-spacing: -.01em; }
 .sub-title { margin: -6px 0 14px; font-weight: 600; }
@@ -115,11 +115,6 @@ button.link:disabled { background: none; color: #aaa; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sending { animation: none; } }
 
-/* The bank app's tab bar */
-.tabbar { display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--line); padding: 8px 10px 12px;
-  color: #9a9aa0; background: #fafafa; }
-.tabbar span { display: grid; place-items: center; width: 40px; height: 40px; }
-.tab-send { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--brand); color: #fff; }
 
 /* Other bits */
 .offers { margin: 0 0 8px; font-size: .8rem; }
