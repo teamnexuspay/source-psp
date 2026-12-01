@@ -123,6 +123,9 @@ export type Payment = {
   refunded?: boolean
 }
 
+/** GET /api/me: demo = nothing leaves source-psp (sample data); testMode = payments use simulated money. */
+export type Me = { demo: boolean; testMode: boolean }
+
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
