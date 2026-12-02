@@ -11,7 +11,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "gen:api": "openapi-typescript http://localhost:8081/v3/api-docs -o src/api/schema.d.ts",
+    "gen:api": "npx --yes openapi-typescript@7 http://localhost:8081/v3/api-docs -o src/api/schema.d.ts",
     "dev:mock": "VITE_MOCK=1 vite"
   },
   "dependencies": {
@@ -24,7 +24,6 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.1.0",
-    "openapi-typescript": "^7.10.0",
     "typescript": "~5.9.3",
     "vite": "^8.3.0"
   }
