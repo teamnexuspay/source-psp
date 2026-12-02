@@ -129,7 +129,7 @@ export const TransferVerificationScreen: React.FC<TransferVerificationScreenProp
               : transferDetails.toCountry.currencyCode === 'EUR'
               ? 'Deutsche Bank AG'
               : 'Barclays International',
-          accountNumber: `•••• ${Math.floor(1000 + Math.random() * 9000)}`,
+          accountNumber: `•••• ${1000 + (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % 9000)}`,
           complianceStatus: 'Active & Compliant',
           kycVerified: true,
         });
