@@ -150,3 +150,6 @@ button.link:disabled { background: none; color: #aaa; }
 .user-menu-identity small { color: var(--muted); }
 .user-menu-panel button { width: 100%; }
 @media (max-width: 420px) { .user-menu-name { display: none; } .phone { border-radius: 18px; } }
+
+/* Browser-only demo build (VITE_MOCK=1): sample data, nothing is sent. */
+.demo-banner { margin: 0 auto 12px; max-width: 420px; padding: 8px 12px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58a; color: #6b5200; font-size: .85rem; }

@@ -310,6 +310,11 @@ npm run dev -- --host 0.0.0.0
 
 Open the UI at `http://localhost:5173/send/country`. Without the service, `npm run dev:mock` runs the screens on simulated data. The UI proxies API requests to the backend on port `8081`. Swagger UI is at `http://localhost:8081/swagger-ui/index.html`; readiness is at `http://localhost:8081/actuator/health/readiness`.
 
+**Which UI is deployed.** `buildspec.yml` takes `UI_MODE` (`live` by default) and `DEPLOY_ENV` (`dev`, `uat`, `prod`), set per CodeBuild project:
+
+- `UI_MODE=live`: the normal UI. It signs in on the service, and the user picks the mode there: `test`/`test` is mock (the service stubs the next service), `demo`/`demo` is demo (real calls marked `X-Demo-Mode`), other users are live.
+- `UI_MODE=demo`: a browser-only build (`VITE_MOCK=1`) on sample data that never calls `/api`, tagged `<commit>-demo`, with a banner saying nothing is sent. Useful when no backend is deployed. The build refuses it for any `DEPLOY_ENV` other than `dev`.
+
 Check that the URLs respond while both servers are running:
 
 ```bash

@@ -90,6 +90,10 @@ function AppContent() {
           </details>
         )}
       </header>
+      {/* Only for test/test answered in the browser: a demo/demo session goes through the real services. */}
+      {mode === 'MOCK' && isMock && (
+        <p className="demo-banner" role="note">Mock: sample accounts, rates and recipients in this browser. Nothing is sent and no money moves.</p>
+      )}
       <main className="phone">
         <Routes>
           <Route
