@@ -18,7 +18,7 @@ export default function DetailsPage() {
   const missing = (reqs ?? []).filter((r) => r.required && !(values[r.name] ?? '').trim())
 
   return (
-    <Screen step={4} title={`${country.name} needs a little more`}>
+    <Screen title="A few more details" sub={`${country.name} asks for these with every payment.`}>
       {reqs?.map((r) => (
         <label key={r.name} className="field">
           <span>{r.label}{r.required ? '' : ' (optional)'}</span>
@@ -32,9 +32,9 @@ export default function DetailsPage() {
             : <input value={values[r.name] ?? ''} onChange={(e) => setValues({ ...values, [r.name]: e.target.value })} />}
         </label>
       ))}
-      <div className="actions">
-        <button className="secondary" onClick={() => nav('/send/recipient/confirm')}>Back</button>
-        <button disabled={missing.length > 0} onClick={() => { update({ details: values }); nav('/send/review') }}>Continue</button>
+      <div className="actions stack">
+        <button className="primary" disabled={missing.length > 0} onClick={() => { update({ details: values }); nav('/send/review') }}>Continue</button>
+        <button className="link" onClick={() => nav('/send/recipient/confirm')}>Back</button>
       </div>
       <Behind>These fields go into the pacs.008; NexusPay's Countries API says which ones {country.name} requires.</Behind>
     </Screen>

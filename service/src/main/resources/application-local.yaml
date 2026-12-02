@@ -1,8 +1,9 @@
+# Local profile: in-memory data, like mock and demo.
 spring:
   datasource:
     url: jdbc:h2:mem:source_psp;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     username: sa
-    password: ''
+    password: in-memory-only
   flyway:
     enabled: false
   docker:

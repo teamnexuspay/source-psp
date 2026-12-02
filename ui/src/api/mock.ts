@@ -121,6 +121,7 @@ function offer(fxp: string, rate: number, mid: number, req: QuoteRequest, src: s
 }
 
 export const mockApi: Api = {
+  async me() { return { signedIn: true, mode: 'MOCK' as const, demo: false, testMode: true } },
   async accounts() { await wait(120); return accounts },
   async countries() { await wait(150); return countries },
   async addressTypes(c) { await wait(150); return addressTypes[c] ?? genericAccount(c) },

@@ -1,5 +1,5 @@
 import type {
-  Account, AddressType, Country, LookupRequest, LookupResponse, Payment, PaymentRequest, QuoteRequest, QuoteResponse, Requirement,
+  Account, AddressType, Me, Country, Session, LookupRequest, LookupResponse, Payment, PaymentRequest, QuoteRequest, QuoteResponse, Requirement,
 } from './types'
 import { ApiError } from './types'
 import { mockApi } from './mock'
@@ -44,6 +44,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export type Api = {
+  me(): Promise<Me>
   accounts(): Promise<Account[]>
   countries(): Promise<Country[]>
   addressTypes(country: string): Promise<AddressType[]>
@@ -55,6 +56,7 @@ export type Api = {
 }
 
 const httpApi: Api = {
+  me: () => call('GET', '/api/me'),
   accounts: () => call('GET', '/api/accounts'),
   countries: () => call('GET', '/api/countries'),
   addressTypes: (c) => call('GET', `/api/countries/${encodeURIComponent(c)}/address-types`),
@@ -65,5 +67,46 @@ const httpApi: Api = {
   payment: (u) => call('GET', `/api/payments/${encodeURIComponent(u)}`),
 }
 
-export const isMock = import.meta.env.VITE_MOCK === '1'
-export const api: Api = isMock ? mockApi : httpApi
+/** Signs in on the service: the session cookie decides the mode of every later call. */
+export function signIn(username: string, password: string): Promise<Session> {
+  return call('POST', '/api/session', { username, password })
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await fetch('/api/session', { method: 'DELETE' })
+  } catch { /* already gone */ }
+}
+
+/** The service's session, if there is one (e.g. after a reload). */
+export async function currentSession(): Promise<Me | null> {
+  try {
+    const me = await httpApi.me()
+    return me.signedIn ? me : null
+  } catch {
+    return null
+  }
+}
+
+export const mockBuild = import.meta.env.VITE_MOCK === '1'
+export let isMock = mockBuild
+
+export function setMockMode(enabled: boolean) {
+  isMock = enabled
+}
+
+function activeApi(): Api {
+  return isMock ? mockApi : httpApi
+}
+
+export const api: Api = {
+  me: () => activeApi().me(),
+  accounts: () => activeApi().accounts(),
+  countries: () => activeApi().countries(),
+  addressTypes: (country) => activeApi().addressTypes(country),
+  requirements: (country) => activeApi().requirements(country),
+  quotes: (request) => activeApi().quotes(request),
+  lookup: (request) => activeApi().lookup(request),
+  pay: (request) => activeApi().pay(request),
+  payment: (uetr) => activeApi().payment(uetr),
+}

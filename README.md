@@ -133,17 +133,14 @@ The screens follow the user journey in the NexusPay overview (section 5, screens
 
 | Route | Spec screen | What the Sender sees and does | Service call |
 |---|---|---|---|
-| `/send/country` | 01 Choose the country | **From:** the Sender's own account (name, masked number, country, available balance). It fixes the source country and currency, and is used straight away if there is only one; with several, the Sender picks one from the **From** dropdown. **To:** a dropdown of destinations reachable through NexusPay, with flag, currency and whether payments arrive in seconds. The chosen account's own country is left out, so the list changes with the account (from a German account: India, Singapore, Malaysia, the Philippines; from a Singapore account: Germany, India, Malaysia, the Philippines). Changing the account clears the amount and quote, since they are in its currency | `GET /api/accounts`, `GET /api/countries` |
-| `/send/amount` | 02 Enter an amount | **Either** the amount to send (in the account's currency) **or** the exact amount to arrive (destination currency); the destination's limit | none |
-| `/send/quote` | 03 See fees and rate | What they send, fees deducted (own fee and the recipient's bank fee), exchange rate, rate after fees, **exactly what arrives**, and how long the rate is held (600 s, with a countdown and refresh). Expandable: every FXP's offer with its spread; the PSP picked the tightest spread (highest rate) | `POST /api/quotes` |
-| `/send/recipient` | 04 Choose an address type | Mobile number, NRIC/FIN, company number (UEN), account with BIC, IBAN where accepted, built from the destination's address types | `GET /api/countries/{c}/address-types` |
-| `/send/recipient/details` | 05 Enter the proxy | The inputs for that type, checked against the destination's regex; **Check recipient details** | `POST /api/recipients/lookup` (acmt.023 / acmt.024) |
-| `/send/recipient/confirm` | 06 Confirm the recipient | The masked display name (e.g. `W** L***`); confirm or cancel (confirmation of payee, a mandatory fraud control) | none |
+| `/send/country` | 01–03 Country, amount and fees, on one **Send Money** screen as in the mock app | **From:** the Sender's own account (it fixes the source country and currency; the first account is chosen, the dropdown changes it). **Country:** destinations reachable through NexusPay with their flags, without the account's own country. **You send / They receive:** the Sender types **either** figure and the other fills in from the quote; between them, *Fees Deducted*, *Exchange Rate (after fees)* and *(Valid until …)*. Expandable: every FXP's offer with its spread and the two fees; the PSP picked the tightest spread (highest rate). The destination's limit is checked | `GET /api/accounts`, `GET /api/countries`, `POST /api/quotes` |
+| `/send/recipient` | 04–05 Address type and proxy, on one **Payment to {country}** screen | *What details did the recipient give you?* as radio buttons with a line under each (mobile number, NRIC/FIN, company number (UEN), UPI ID, account with BIC or IFSC), built from the destination's address types; the chosen one's inputs appear below it, checked against the destination's regex; **Check recipient details** | `GET /api/countries/{c}/address-types`, `POST /api/recipients/lookup` (acmt.023 / acmt.024) |
+| `/send/recipient/confirm` | 06 **Confirm recipient** | *Is this the recipient you're expecting?* The masked display name (e.g. `W** L***`) and the detail used; **Yes, continue payment** or *No - cancel this payment* (confirmation of payee, a mandatory fraud control) | none |
 | `/send/details` | steps 10–11 | Data the destination requires that the lookup doesn't give (e.g. purpose of payment); skipped if none | `GET /api/countries/{c}/requirements` |
-| `/send/review` | 07 Review and send | The account paid from and its balance (Send is blocked if it isn't enough), recipient, send amount, total fees, rate, exactly what arrives, optional message, "send instantly" (HIGH priority, 60 s) where the destination supports it; **Send payment** asks for the one-time code (MFA) | `POST /api/payments` |
-| `/payments/{uetr}` | 08 In flight, 09 Arrived | "We are sending your payment now. This normally takes less than 60 seconds." Then "W** L*** received exactly SGD 135.00", or the rejection reason and the refund | `GET /api/payments/{uetr}` (polled every second) |
+| `/send/review` | 07 **Review transfer** | You're sending, to whom, total fees (*deducted from the amount taken from your account*), the rate, *They'll receive exactly* (*with no extra charges*); the account paid from (Send is blocked if its balance is short), optional message, "send instantly" (HIGH priority, 60 s) where the destination supports it; **Send Payment** asks for the one-time code (MFA) | `POST /api/payments` |
+| `/payments/{uetr}` | 08 In flight, 09 Arrived | "We are sending your payment now. This normally takes less than 60 seconds." Then **Payment Successful**: "W** L*** received exactly SGD 135.00" and **Back to My Account**, or the rejection reason and the refund | `GET /api/payments/{uetr}` (polled every second) |
 
-Each screen has a short *Behind the scenes* note explaining what happens on the network, as in the overview. The old `/setup`, `/confirm` and `/status` routes redirect to the new ones.
+The look follows the overview's mock app: a phone-sized screen, a dark red brand, outlined fields with their label on the border, and full-width red buttons with secondary actions as links. Each screen has a short *Behind the scenes* note explaining what happens on the network, as in the overview. The older `/send/amount`, `/send/quote`, `/send/recipient/details`, `/setup`, `/confirm` and `/status` routes redirect to the screen that now holds them.
 
 **Service API for the screens.** The types are in `ui/src/api/types.ts`; the service implements these endpoints (milestones 1–4):
 
@@ -153,12 +150,21 @@ Each screen has a short *Behind the scenes* note explaining what happens on the 
 | `GET /api/countries` | NexusPay Countries API |
 | `GET /api/countries/{code}/address-types` | Address types and inputs API |
 | `GET /api/countries/{code}/requirements` | `requiredMessageElements` from the Countries API |
+| `GET /api/me` | `{demo, testMode}`: demo when the service runs the `demo` profile; testMode when this sender's payments are tests |
 | `POST /api/quotes` `{accountId, destinationCountry, amountType: SEND\|RECEIVE, amount}` | `GET /v1/quotes`; the service adds its own fee, sorts the offers by rate, picks the highest (tightest spread) and returns `{chosen, offers, referenceRate}` |
 | `POST /api/recipients/lookup` `{destinationCountry, addressTypeId, values}` | `acmt.023` → `acmt.024`: returns `{lookupId, status: VERIFIED, displayName}` or `{status: FAILED, reasonCode, reasonText}`. The real name stays in the service, for screening |
 | `POST /api/payments` `{accountId, quoteId, lookupId, details, reference, timeCritical, otp}` | MFA and fraud checks, quote expiry, available balance, debit, UETR, `pacs.008` to the Source IPS; returns the payment |
 | `GET /api/payments/{uetr}` | The payment's status from the `pacs.002`: `SUBMITTED`, `PENDING`, `ACCC`, `RJCT`, `BLCK`, with reason and refund |
 
-Errors use `{reasonCode, description}`; the screens show `description`. Until the service implements these, `npm run dev:mock` answers them in the browser (`ui/src/api/mock.ts`). The mock follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. The mock Sender has two accounts: `Everyday account` in Germany (EUR 2,450.00) and `SGD savings` in Singapore (SGD 3,800.00). Rates are crosses of mid rates per euro, so any pair works (SGD → INR, EUR → SGD, SGD → EUR, …). India takes a UPI ID, a mobile number or an account with IFSC, and asks for an RBI purpose code and the recipient's town. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
+Errors use `{reasonCode, description}`; the screens show `description`. In mock mode, `/` opens a sign-in where `test` / `test` selects browser mock data and **Use live APIs** routes requests to the configured backend. This is a demo mode selector, not authentication. The account menu provides **Log out**, which clears the in-progress draft and returns to sign-in. On the successful payment screen, **Send another payment** returns to the country-selection screen with the account preserved.
+
+**Where the answers come from.** The service implements every endpoint above (`api/SenderApiController`). What answers behind it depends on the profile:
+
+- **`demo` profile** (`SPRING_PROFILES_ACTIVE=demo`): `ipsclient/StubSourceIpsClient` answers every NexusPay call inside the service and `core/DemoSenderAccounts` holds two sample accounts in memory, so nothing leaves source-psp and no money moves. Test mode is on, every quote, lookup and payment carries `testMode: true`, and the service refuses to start together with the `prod` profile or with `source-psp.source-ips.url` set. Balances are in memory: run one replica.
+- **Connected** (any profile but `demo`, with `SOURCE_IPS_URL` / `source-psp.source-ips.url` set to source-ips-operator): the real flow through NexusPay. `connected/HttpSourceIpsClient` relays the setup calls (countries, address types, quotes for the exact amount), sends `acmt.023` with `Prefer: wait=10` (or waits up to 5 s more for the delivered `acmt.024`), and builds and sends the `pacs.008` with the quote's ID, rate, agents, FXP accounts and both fees, every message checked against its Nexus XSD first. NexusPay's answers arrive at `POST /iso20022/pacs002`, `/acmt024` and `/admi002`: ACCC completes the payment, RJCT/BLCK or an admi.002 refunds the sender once. If source-ips-operator can't be reached or answers 5xx, the payment stays debited (never cancelled on doubt) and `connected/FollowUp` sends it again with the same Message ID; with no answer after 60 s it asks with `pacs.028` (at most 5 times). Accounts (simulated core banking, seeded with the same two sample accounts), payments and the message journal live in PostgreSQL (`V2__connected.sql`). A configured list of blocked names stands in for sanctions screening (`source-psp.screening.blocked-names`, RR04).
+- **Any other profile without that URL:** the endpoints answer 503 `NOT_CONNECTED` at once (no waiting).
+
+**Use live APIs** needs the service running; for the sample data through the real service, run it with the `demo` profile. Without the service at all, `npm run dev:mock` answers the same calls in the browser (`ui/src/api/mock.ts`). Both use the same sample data, which follows the spec's worked example: EUR, Source PSP fee EUR 1.50, Destination PSP fee SGD 0.67, and three FXPs quoting random spreads of 5–50 bps around 1.3774. The mock Sender has two accounts: `Everyday account` in Germany (EUR 2,450.00) and `SGD savings` in Singapore (SGD 3,800.00). Rates are crosses of mid rates per euro, so any pair works (SGD → INR, EUR → SGD, SGD → EUR, …). India takes a UPI ID, a mobile number or an account with IFSC, and asks for an RBI purpose code and the recipient's town. Useful inputs: `+65 8123 4567` resolves to `W** L***`; a number ending `0000` is not found; the message `reject` makes the payment come back rejected and refunded.
 
 ## 7. Data it owns
 
@@ -302,9 +308,12 @@ cd ui
 npm run dev -- --host 0.0.0.0
 ```
 
-Open the UI at `http://localhost:5173/send/country`. Without the service, `npm run dev:mock` runs the screens on simulated data.
+Open the UI at `http://localhost:5173/send/country`. Without the service, `npm run dev:mock` runs the screens on simulated data. The UI proxies API requests to the backend on port `8081`. Swagger UI is at `http://localhost:8081/swagger-ui/index.html`; readiness is at `http://localhost:8081/actuator/health/readiness`.
 
-**Deployed demo.** The same sample data can be deployed: set `UI_MODE=demo` in the CodeBuild project (with `DEPLOY_ENV=dev`). The UI image is then built with `VITE_MOCK=1`, tagged `<commit>-demo`, and shows a banner that nothing is sent; it never calls `/api`. The build refuses `UI_MODE=demo` for any `DEPLOY_ENV` other than `dev`. Demo mode is set by how the image is built, never by a request. The UI proxies API requests to the backend on port `8081`. Swagger UI is at `http://localhost:8081/swagger-ui/index.html`; readiness is at `http://localhost:8081/actuator/health/readiness`.
+**Which UI is deployed.** `buildspec.yml` takes `UI_MODE` (`live` by default) and `DEPLOY_ENV` (`dev`, `uat`, `prod`), set per CodeBuild project:
+
+- `UI_MODE=live`: the normal UI. It signs in on the service, and the user picks the mode there: `test`/`test` is mock (the service stubs the next service), `demo`/`demo` is demo (real calls marked `X-Demo-Mode`), other users are live.
+- `UI_MODE=demo`: a browser-only build (`VITE_MOCK=1`) on sample data that never calls `/api`, tagged `<commit>-demo`, with a banner saying nothing is sent. Useful when no backend is deployed. The build refuses it for any `DEPLOY_ENV` other than `dev`.
 
 Check that the URLs respond while both servers are running:
 
@@ -356,8 +365,8 @@ The `contracts/` folder and the `iso20022` package are the same in every partici
 1. Sender API and simulated accounts.
 2. Payment setup flow with mocked Source IPS.
 3. acmt.023/acmt.024 and quote selection.
-4. pacs.008 submission and pacs.002 handling end to end against `source-ips-operator`.
-5. Exceptions: reject, timeout, pacs.028, recall.
+4. ✅ pacs.008 submission and pacs.002 handling against `source-ips-operator` (connected mode).
+5. ✅ Exceptions: reject and refund, admi.002, uncertain submission resent, pacs.028 on timeout. Not in the prototype: returns and recalls (they need a return path in source-ips-operator and NexusPay).
 
 ## 12. Acceptance criteria (definition of done)
 

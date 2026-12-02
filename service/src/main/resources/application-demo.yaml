@@ -1,0 +1,12 @@
+# Demo profile: in-memory data, like local and mock. The mode of each request still comes from the sign-in
+# (test/test mock, demo/demo demo); set SOURCE_IPS_URL so demo sessions reach source-ips-operator.
+spring:
+  datasource:
+    url: jdbc:h2:mem:source_psp;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: in-memory-only
+  flyway:
+    enabled: false
+  docker:
+    compose:
+      enabled: false
