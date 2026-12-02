@@ -123,8 +123,15 @@ export type Payment = {
   refunded?: boolean
 }
 
-/** GET /api/me: demo = nothing leaves source-psp (sample data); testMode = payments use simulated money. */
-export type Me = { demo: boolean; testMode: boolean }
+/** How a session is served: MOCK (test/test, sample data, nothing sent), DEMO (demo/demo, real calls marked
+ * X-Demo-Mode) or LIVE. */
+export type Mode = 'MOCK' | 'DEMO' | 'LIVE'
+
+/** GET /api/me */
+export type Me = { signedIn: boolean; mode: Mode | null; demo: boolean; testMode: boolean }
+
+/** POST /api/session */
+export type Session = { user: string; mode: Mode }
 
 export class ApiError extends Error {
   readonly status: number

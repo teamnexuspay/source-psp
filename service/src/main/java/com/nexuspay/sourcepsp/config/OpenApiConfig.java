@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * What the Swagger UI says about this service: what source-psp is, how a payment goes through its
- * endpoints in order, the profiles, the error format and test mode. Each endpoint's own summary,
+ * endpoints in order, the modes, the error format and the mode rules. Each endpoint's own summary,
  * description and samples are on {@code api.SenderApiController}.
  */
 @Configuration
@@ -36,24 +36,24 @@ public class OpenApiConfig {
             6. `GET /api/payments/{uetr}` every second until `ACCC` (accepted and credited) or `RJCT` (rejected, \
             money refunded). The whole payment completes within 60 seconds.
 
-            ### Profiles
-            - **demo** (`SPRING_PROFILES_ACTIVE=demo`): every NexusPay call is answered inside source-psp with \
-            sample data (two sender accounts, three FX providers, test recipients). Nothing leaves the service \
-            and no money moves. Try `+65 8123 4567` (verified), a number ending `0000` (not found, BE23) or a \
-            message containing `reject` (rejected, AC04).
-            - **any other profile:** source-ips-operator and core banking are not connected yet, so these \
-            endpoints answer **503 `NOT_CONNECTED`** at once.
+            ### Modes (from the sign-in, `POST /api/session`)
+            - **mock** (`test` / `test`): every NexusPay call is answered inside source-psp with sample data (three FX \
+            providers, test recipients); nothing leaves the service. Responses carry `X-Test-Mode: true`. Try \
+            `+65 8123 4567` (verified), a number ending `0000` (not found, BE23) or a message containing `reject` (AC04).
+            - **demo** (`demo` / `demo`): real calls to source-ips-operator, each marked `X-Demo-Mode: true` so it runs \
+            in demo mode too; NexusPay's answers arrive at `/iso20022/*`. Responses carry `X-Demo-Mode: true`.
+            - **live** (users in `source-psp.live-users`): real calls with no mode header.
+            Data is in memory in every mode, with separate balances per mode. Without a session the API answers \
+            **401 `SIGN_IN_REQUIRED`**; demo and live answer **503 `NOT_CONNECTED`** while `source-psp.source-ips.url` is empty.
 
             ### Errors
             Every error is `{"reasonCode": "...", "description": "..."}`; the screens show `description`. \
             Reason codes are ISO 20022 / Nexus ones where one fits: `AM04` not enough money, `DS04` quote \
             expired, `AE001` wrong one-time code, `BE23` recipient not found, `AC04` account closed.
 
-            ### Test mode
-            The service decides test mode from the sender (in the demo profile it is always on) and ignores any \
-            `X-Test-Mode` header that a caller sends. Every response carries `X-Test-Mode`, and quotes, lookups \
-            and payments carry `testMode`. A test quote or lookup can't be used for a live payment, and the other \
-            way round (409 `TEST_MODE_MISMATCH`).
+            ### Mode rules
+            Only the sign-in decides the mode: mode headers a browser sends are ignored. Quotes, lookups and payments \
+            carry their `mode`, and one made in one mode can't be used in another (409 `MODE_MISMATCH`).
             """;
 
     @Bean
@@ -67,7 +67,7 @@ public class OpenApiConfig {
                         .description("README, section 6.1: sender screens and this API")
                         .url("https://github.com/teamnexuspay/source-psp#61-sender-screens-ui"))
                 .tags(List.of(
-                        new Tag().name("1. Session").description("Who is calling, and whether it is the demo"),
+                        new Tag().name("1. Session").description("Sign in and out; who is calling, and in which mode"),
                         new Tag().name("2. Reference data").description("The sender's accounts and where NexusPay can send to"),
                         new Tag().name("3. Quotes").description("Rates and fees from every FX provider (journey steps 01–03)"),
                         new Tag().name("4. Recipient").description("How to address the recipient, and the name check (steps 04–06)"),

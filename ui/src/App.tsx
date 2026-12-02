@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Navigate, Outlet, Route, Routes, useNavigate } from 'react-router'
 import { DraftProvider, useDraft } from './state/draft'
@@ -9,7 +9,8 @@ import ConfirmRecipientPage from './pages/ConfirmRecipientPage'
 import DetailsPage from './pages/DetailsPage'
 import ReviewPage from './pages/ReviewPage'
 import PaymentPage from './pages/PaymentPage'
-import { isMock, mockBuild, setMockMode } from './api/client'
+import { currentSession, isMock, mockBuild, setMockMode, signOut } from './api/client'
+import type { Mode } from './api/types'
 
 // The Sender's journey from the NexusPay overview (section 5, screens 01–09), in the Source PSP's
 // own app: there is no NexusPay app.
@@ -21,44 +22,70 @@ export default function App() {
   )
 }
 
+const MODE_LABEL: Record<Mode, { name: string; detail: string; avatar: string }> = {
+  MOCK: { name: 'Test user', detail: 'Mock: sample data, nothing is sent', avatar: 'T' },
+  DEMO: { name: 'Demo user', detail: 'Demo: through the real services, marked as demo', avatar: 'D' },
+  LIVE: { name: 'Live', detail: 'Live payments', avatar: 'L' },
+}
+
 function AppContent() {
-  const [demoAuthenticated, setDemoAuthenticated] = useState(!mockBuild)
+  const [mode, setMode] = useState<Mode | null>(null)
+  const [checked, setChecked] = useState(false)
   const { clearDraft } = useDraft()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
-  function chooseApiMode(mock: boolean) {
+  // After a reload, pick up the service's session if there is one.
+  useEffect(() => {
+    currentSession().then((me) => {
+      if (me?.mode) {
+        setMockMode(false)
+        setMode(me.mode)
+      }
+      setChecked(true)
+    })
+  }, [])
+
+  function signedIn(m: Mode, browserOnly: boolean) {
     queryClient.clear()
-    setMockMode(mock)
-    setDemoAuthenticated(true)
+    setMockMode(browserOnly)
+    setMode(m)
   }
 
-  function logoutDemo() {
+  async function logout() {
+    if (!isMock) {
+      await signOut()
+    }
     clearDraft()
     queryClient.clear()
     setMockMode(mockBuild)
-    setDemoAuthenticated(false)
+    setMode(null)
     navigate('/')
   }
+
+  if (!checked) {
+    return null
+  }
+  const label = mode ? MODE_LABEL[mode] : null
 
   return (
     <div className="app">
       <header>
         <h1>Send money abroad</h1>
         <span className="via">via NexusPay</span>
-        {mockBuild && demoAuthenticated && (
+        {label && (
           <details className="user-menu">
             <summary>
-              <span className="user-menu-avatar" aria-hidden="true">{isMock ? 'T' : 'L'}</span>
-              <span className="user-menu-name">{isMock ? 'Test user' : 'Live APIs'}</span>
+              <span className="user-menu-avatar" aria-hidden="true">{label.avatar}</span>
+              <span className="user-menu-name">{label.name}</span>
               <span className="user-menu-caret" aria-hidden="true">⌄</span>
             </summary>
             <div className="user-menu-panel">
               <div className="user-menu-identity">
-                <strong>{isMock ? 'Test user' : 'Live API mode'}</strong>
-                <small>{isMock ? 'Using sample data' : 'Calling the configured backend'}</small>
+                <strong>{label.name}</strong>
+                <small>{label.detail}</small>
               </div>
-              <button type="button" className="secondary" onClick={logoutDemo}>Log out</button>
+              <button type="button" className="secondary" onClick={logout}>Log out</button>
             </div>
           </details>
         )}
@@ -67,14 +94,9 @@ function AppContent() {
         <Routes>
           <Route
             path="/"
-            element={mockBuild && !demoAuthenticated
-              ? <LoginPage
-                onLogin={() => chooseApiMode(true)}
-                onUseLiveApis={() => chooseApiMode(false)}
-              />
-              : <Navigate to="/send/country" replace />}
+            element={!mode ? <LoginPage onSignedIn={signedIn} /> : <Navigate to="/send/country" replace />}
           />
-          <Route element={mockBuild && !demoAuthenticated ? <Navigate to="/" replace /> : <Outlet />}>
+          <Route element={!mode ? <Navigate to="/" replace /> : <Outlet />}>
             {/* 01–03 country, amount and rate share one screen, and so do 04–05, as in the overview's mock app */}
             <Route path="/send/country" element={<SendPage />} />
             <Route path="/send/amount" element={<Navigate to="/send/country" replace />} />

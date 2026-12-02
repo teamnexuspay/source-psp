@@ -3,16 +3,12 @@ package com.nexuspay.sourcepsp.core;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Component;
 
 /**
- * Two sample accounts, the same as the UI's in-browser mock: Germany (EUR) and Singapore (SGD).
- * Balances live in memory, so they reset when the service restarts, and each replica has its own:
- * run the demo with one replica.
+ * Two sample accounts, the same as the UI's in-browser mock: Germany (EUR) and Singapore (SGD). One set per
+ * {@link com.nexuspay.sourcepsp.core.Mode} ({@link ModeAccounts}). Balances live in memory, so they reset when the
+ * service restarts, and each replica has its own: run one replica.
  */
-@Component
-@Profile("demo")
 public class DemoSenderAccounts implements SenderAccounts {
 
     private static final List<Account> SEED = List.of(
@@ -34,6 +30,13 @@ public class DemoSenderAccounts implements SenderAccounts {
     public Account get(String id) {
         return SEED.stream().filter(a -> a.id().equals(id)).findFirst().map(this::withBalance)
                 .orElseThrow(() -> new ApiException(404, "UNKNOWN_ACCOUNT", "Unknown account"));
+    }
+
+    @Override
+    public Holder holder(String id) {
+        return get(id).country().equals("DE")
+                ? new Holder("Anna Schmidt", "Berlin", "DE89370400440532013000")
+                : new Holder("Anna Schmidt", "Singapore", "4521004521");
     }
 
     @Override

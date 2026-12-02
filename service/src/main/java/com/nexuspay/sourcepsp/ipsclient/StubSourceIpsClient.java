@@ -1,5 +1,7 @@
 package com.nexuspay.sourcepsp.ipsclient;
 
+import java.util.UUID;
+import com.nexuspay.sourcepsp.core.ApiException;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -9,11 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Answers inside source-psp in the demo profile: no connection is ever opened, so nothing goes past
+ * Answers inside source-psp for mock sessions (test/test): no connection is ever opened, so nothing goes past
  * this service. The data matches the UI's in-browser mock (ui/src/api/mock.ts):
  * <ul>
  * <li>five destinations, mid rates per 1 EUR, and three FX providers quoting random spreads of 5–50 bps;</li>
@@ -22,7 +23,6 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
-@Profile("demo")
 public class StubSourceIpsClient implements SourceIpsClient {
 
     private static final List<Country> COUNTRIES = List.of(
@@ -92,33 +92,60 @@ public class StubSourceIpsClient implements SourceIpsClient {
         return REQUIREMENTS.getOrDefault(country, List.of());
     }
 
+    /**
+     * Each FX provider's rate with a random spread of 5–50 bps around the mid, and the amounts NexusPay would give:
+     * the destination fee comes off the converted amount, so the recipient gets exactly {@code creditMinor}.
+     */
     @Override
-    public List<FxRate> rates(String src, String dst) {
-        BigDecimal mid = MIDS.get(dst).divide(MIDS.get(src), MathContext.DECIMAL64).setScale(8, RoundingMode.HALF_UP);
+    public List<NexusQuote> quotes(QuoteQuery q) {
+        BigDecimal mid = MIDS.get(q.destinationCurrency()).divide(MIDS.get(q.sourceCurrency()), MathContext.DECIMAL64)
+                .setScale(8, RoundingMode.HALF_UP);
+        long destFee = DEST_FEES.getOrDefault(q.destinationCurrency(), 0L);
         return FXPS.stream().map(fxp -> {
             double spread = (5 + ThreadLocalRandom.current().nextDouble() * 45) / 10_000;
             BigDecimal rate = mid.multiply(BigDecimal.valueOf(1 - spread)).setScale(8, RoundingMode.HALF_UP);
-            return new FxRate(fxp, rate, mid);
+            long src;
+            long dst;
+            if (!q.fixDestination()) {
+                src = q.amountMinor();
+                dst = times(src, rate);
+            } else {
+                // The smallest source amount whose converted value covers the amount plus the destination fee.
+                long wanted = q.amountMinor() + destFee;
+                src = BigDecimal.valueOf(wanted).divide(rate, 0, RoundingMode.CEILING).longValueExact();
+                while (times(src, rate) < wanted) {
+                    src++;
+                }
+                dst = times(src, rate);
+            }
+            long credit = dst - destFee;
+            if (src <= 0 || credit <= 0) {
+                throw new ApiException(400, "AMOUNT_TOO_SMALL", "The amount is too small to cover the fees");
+            }
+            return new NexusQuote(UUID.randomUUID().toString(), fxp, fxp, rate, mid, src, dst, destFee, credit,
+                    Instant.now().plusSeconds(600), new Routing("SRCSDEFFXXX", "FXPEUR0001", "DSTSSGSGXXX", "FXPSGD0001"));
         }).toList();
     }
 
-    @Override
-    public long destinationFeeMinor(String ccy) {
-        return DEST_FEES.getOrDefault(ccy, 0L);
+    private static long times(long minor, BigDecimal rate) {
+        return BigDecimal.valueOf(minor).multiply(rate).setScale(0, RoundingMode.HALF_UP).longValueExact();
     }
 
     @Override
     public LookupResult lookup(String country, String addressTypeId, Map<String, String> values) {
         String v = values.getOrDefault("proxy", values.getOrDefault("accountNumber", "")).replaceAll("\\s", "");
         if (v.endsWith("0000")) {
-            return new LookupResult(false, null, null, "BE23", "No account is registered for this proxy");
+            return LookupResult.failed("BE23", "No account is registered for this proxy");
         }
-        return new LookupResult(true, v.equals("+6581234567") ? "W** L***" : "T** W** L***", "Destination PSP", null, null);
+        String name = v.equals("+6581234567") ? "W** L***" : "T** W** L***";
+        return new LookupResult(true, name, "Destination PSP", null, null, name, "1234567890", "DSTPSGSGXXX");
     }
 
     @Override
-    public void submit(String uetr, String reference, boolean timeCritical) {
-        sent.put(uetr, new Sent(Instant.now(), reference != null && reference.toLowerCase().contains("reject")));
+    public String submit(PaymentOrder order) {
+        String reference = order.reference();
+        sent.put(order.uetr(), new Sent(Instant.now(), reference != null && reference.toLowerCase().contains("reject")));
+        return null;
     }
 
     @Override

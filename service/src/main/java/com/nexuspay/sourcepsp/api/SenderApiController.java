@@ -1,7 +1,7 @@
 package com.nexuspay.sourcepsp.api;
 
 import com.nexuspay.sourcepsp.core.SenderAccounts;
-import com.nexuspay.sourcepsp.core.TestMode;
+import com.nexuspay.sourcepsp.core.Mode;
 import com.nexuspay.sourcepsp.ipsclient.SourceIpsClient;
 import com.nexuspay.sourcepsp.payments.PaymentService;
 import com.nexuspay.sourcepsp.setup.SetupService;
@@ -33,10 +33,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class SenderApiController {
 
-    /** Who the screens are talking to: demo is on when nothing leaves this service. */
+    /** Who is signed in, and in which mode (see {@link Mode}). */
     public record Me(
-            @Schema(description = "True when the service runs the demo profile: sample data, nothing is sent") boolean demo,
-            @Schema(description = "True when this sender's payments are tests (simulated money only)") boolean testMode) { }
+            @Schema(description = "False until POST /api/session") boolean signedIn,
+            @Schema(description = "MOCK (test/test: sample data, nothing sent), DEMO (demo/demo: real calls marked X-Demo-Mode) or LIVE") Mode mode,
+            @Schema(description = "True in demo mode") boolean demo,
+            @Schema(description = "True in mock mode") boolean testMode) { }
 
     private static final String ERRORS = "Errors are `{reasonCode, description}`.";
 
@@ -58,7 +60,7 @@ public class SenderApiController {
               },
               "offers": ["… the chosen offer first, then every other FX provider's, highest rate first …"],
               "referenceRate": "1.37850000",
-              "testMode": true
+              "mode": "MOCK"
             }""";
     private static final String LOOKUP = """
             {"destinationCountry": "SG", "addressTypeId": "SGMBNO", "values": {"proxy": "+65 8123 4567", "addressTypeCode": "MBNO"}}""";
@@ -66,10 +68,10 @@ public class SenderApiController {
             {"destinationCountry": "SG", "addressTypeId": "SGMBNO", "values": {"proxy": "+65 8123 0000", "addressTypeCode": "MBNO"}}""";
     private static final String LOOKUP_VERIFIED = """
             {"lookupId": "5f2c9e1a-8d47-4b3e-a1c6-2e9d0b7f4a13", "status": "VERIFIED", "displayName": "W** L***",
-             "bankName": "Destination PSP", "testMode": true}""";
+             "bankName": "Destination PSP", "mode": "MOCK"}""";
     private static final String LOOKUP_FAILED = """
             {"lookupId": "9a7e3c2b-1f60-4d8a-b5e4-6c0d2f8a1e97", "status": "FAILED", "reasonCode": "BE23",
-             "reasonText": "No account is registered for this proxy", "testMode": true}""";
+             "reasonText": "No account is registered for this proxy", "mode": "MOCK"}""";
     private static final String PAY = """
             {"accountId": "acc-1", "quoteId": "0b1d6a52-3c8e-4f0a-9e44-7a1f4c2d9b10",
              "lookupId": "5f2c9e1a-8d47-4b3e-a1c6-2e9d0b7f4a13",
@@ -77,24 +79,23 @@ public class SenderApiController {
     private static final String PAYMENT_SUBMITTED = """
             {"uetr": "6d1f3a7e-2b94-4c58-8e01-9a3b5c7d2f46", "accountId": "acc-1", "status": "SUBMITTED",
              "displayName": "W** L***", "send": {"amount": "100.00", "currency": "EUR"},
-             "receive": {"amount": "135.00", "currency": "SGD"}, "submittedAt": "2026-12-01T09:41:12Z", "testMode": true}""";
+             "receive": {"amount": "135.00", "currency": "SGD"}, "submittedAt": "2026-12-01T09:41:12Z", "mode": "MOCK"}""";
     private static final String PAYMENT_ARRIVED = """
             {"uetr": "6d1f3a7e-2b94-4c58-8e01-9a3b5c7d2f46", "accountId": "acc-1", "status": "ACCC",
              "displayName": "W** L***", "send": {"amount": "100.00", "currency": "EUR"},
              "receive": {"amount": "135.00", "currency": "SGD"}, "submittedAt": "2026-12-01T09:41:12Z",
-             "completedAt": "2026-12-01T09:41:16Z", "testMode": true}""";
+             "completedAt": "2026-12-01T09:41:16Z", "mode": "MOCK"}""";
     private static final String PAYMENT_REJECTED = """
             {"uetr": "6d1f3a7e-2b94-4c58-8e01-9a3b5c7d2f46", "accountId": "acc-1", "status": "RJCT",
              "displayName": "W** L***", "send": {"amount": "100.00", "currency": "EUR"},
              "receive": {"amount": "135.00", "currency": "SGD"}, "submittedAt": "2026-12-01T09:41:12Z",
              "completedAt": "2026-12-01T09:41:16Z", "reasonCode": "AC04", "reasonText": "The recipient's account is closed",
-             "refunded": true, "testMode": true}""";
+             "refunded": true, "mode": "MOCK"}""";
 
     private final SenderAccounts accounts;
     private final SourceIpsClient ips;
     private final SetupService setup;
     private final PaymentService payments;
-    private final boolean demo;
 
     public SenderApiController(SenderAccounts accounts, SourceIpsClient ips, SetupService setup, PaymentService payments,
                                Environment env) {
@@ -102,17 +103,20 @@ public class SenderApiController {
         this.ips = ips;
         this.setup = setup;
         this.payments = payments;
-        this.demo = Arrays.asList(env.getActiveProfiles()).contains("demo");
     }
 
     @Tag(name = "1. Session")
-    @Operation(summary = "Is this the demo, and are this sender's payments tests?",
-            description = "The screens use it to show that nothing is sent (demo) or that payments are simulated (test mode).")
+    @Operation(summary = "Who is signed in, and in which mode",
+            description = "The screens use it to show the mode: mock (sample data), demo (real calls marked as demo) or live.")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = "application/json", examples = @ExampleObject(name = "Demo",
-            value = "{\"demo\": true, \"testMode\": true}")))
+            value = "{\"signedIn\": true, \"mode\": \"MOCK\", \"demo\": false, \"testMode\": true}")))
     @GetMapping("/me")
     public Me me() {
-        return new Me(demo, TestMode.isOn());
+        if (!Mode.CURRENT.isBound()) {
+            return new Me(false, null, false, false);
+        }
+        Mode m = Mode.current();
+        return new Me(true, m, m == Mode.DEMO, m == Mode.MOCK);
     }
 
     @Tag(name = "2. Reference data")
